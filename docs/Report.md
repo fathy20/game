@@ -4,8 +4,8 @@
 
 | Name | ID |
 |---|---|
-| Fathy Ahmed (فتحي أحمد) | 192200211 |
-| Abdullah Reda (عبد الله رضا) | 192200212 |
+| Fathy Ahmed | 192200211 |
+| Abdullah Reda | 192200212 |
 
 **Language / libraries:** C++17, SFML 3.0.2
 **Build:** open `ChessForRealThisTime.sln` in Visual Studio (Debug | x64) and press F5.

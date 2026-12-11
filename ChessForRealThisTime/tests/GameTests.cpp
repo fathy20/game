@@ -1,0 +1,753 @@
+// Automated tests for Asteroids. They run without the keyboard and without
+// the event loop: they call the same game methods that the loop calls.
+// Run from the project folder (ChessForRealThisTime) so asset paths resolve.
+// See tests/run_tests.ps1 for how this file is built and run.
+
+#include "Game.h"
+#include "ScoreBoard.h"
+#include "SoundManager.h"
+#include "Weapons.h"
+#include "World.h"
+
+#include <cmath>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+// Test-only access to private state. The friend declarations are in World.h and Game.h.
+struct WorldTestAccess
+{
+    static auto& entities(World& w) { return w.entities; }
+    static auto& spawned(World& w) { return w.spawned; }
+    static void setLevel(World& w, int l) { w.level = l; }
+    static void setBombs(World& w, int b) { w.bombs = b; }
+    static void startLevel(World& w) { w.startLevel(); }
+};
+
+struct GameTestAccess
+{
+    static GameState state(const Game& g) { return g.state; }
+    static int menuIndex(const Game& g) { return g.menuIndex; }
+    static int hintFrames(const Game& g) { return g.hintFrames; }
+    static WeaponStrategy* weapon(const Game& g) { return g.weapon; }
+    static const WeaponStrategy* blaster(const Game& g) { return &g.blaster; }
+    static const WeaponStrategy* bomb(const Game& g) { return &g.bomb; }
+    static World& world(Game& g) { return g.world; }
+    static ScoreBoard& score(Game& g) { return g.scoreBoard; }
+    static RenderWindow& window(Game& g) { return g.window; }
+    static void menuKey(Game& g, Keyboard::Key k) { g.onMenuKey(k); }
+    static void playKey(Game& g, Keyboard::Key k) { g.onPlayingKey(k); }
+    static void pausedKey(Game& g, Keyboard::Key k) { g.onPausedKey(k); }
+    static void update(Game& g) { g.update(); }
+};
+
+// ---------------------------------------------------------------- harness
+
+struct Skip { std::string why; };   // thrown when a test cannot run here
+
+static int g_checksFailed = 0;
+
+#define CHECK(cond)                                                              \
+    do {                                                                         \
+        if (!(cond)) {                                                           \
+            ++g_checksFailed;                                                    \
+            std::cout << "      check failed (line " << __LINE__ << "): " #cond "\n"; \
+        }                                                                        \
+    } while (0)
+
+#define REQUIRE_SOUND(name)                                                      \
+    do {                                                                         \
+        if (!SoundManager::instance().has(name))                                 \
+            throw Skip{"sound '" name "' not loaded (no audio device or file missing)"}; \
+    } while (0)
+
+// ---------------------------------------------------------------- fixtures
+
+struct Recorder : GameObserver
+{
+    std::vector<std::pair<GameEvent, int>> events;
+
+    void onGameEvent(GameEvent e, int v) override { events.push_back({ e, v }); }
+
+    int count(GameEvent e) const
+    {
+        int n = 0;
+        for (auto& ev : events) if (ev.first == e) ++n;
+        return n;
+    }
+};
+
+// Textures, animations and the factory, built the same way Game builds them.
+struct Assets
+{
+    Texture ship, background, explosion, rock, bullet, rockSmall, shipExplosion;
+    std::unique_ptr<Animation> aExplosion, aRock, aRockSmall, aBullet, aShip, aShipThrust, aShipExplosion;
+    std::unique_ptr<EntityFactory> factory;
+    bool loaded = true;
+
+    Assets()
+    {
+        loaded &= ship.loadFromFile("images/spaceship.png");
+        loaded &= background.loadFromFile("images/background.jpg");
+        loaded &= explosion.loadFromFile("images/explosions/type_C.png");
+        loaded &= rock.loadFromFile("images/rock.png");
+        loaded &= bullet.loadFromFile("images/fire_blue.png");
+        loaded &= rockSmall.loadFromFile("images/rock_small.png");
+        loaded &= shipExplosion.loadFromFile("images/explosions/type_B.png");
+
+        aExplosion = std::make_unique<Animation>(explosion, 0, 0, 256, 256, 48, 0.5f);
+        aRock = std::make_unique<Animation>(rock, 0, 0, 64, 64, 16, 0.2f);
+        aRockSmall = std::make_unique<Animation>(rockSmall, 0, 0, 64, 64, 16, 0.2f);
+        aBullet = std::make_unique<Animation>(bullet, 0, 0, 32, 64, 16, 0.8f);
+        aShip = std::make_unique<Animation>(ship, 40, 0, 40, 40, 1, 0.f);
+        aShipThrust = std::make_unique<Animation>(ship, 40, 40, 40, 40, 1, 0.f);
+        aShipExplosion = std::make_unique<Animation>(shipExplosion, 0, 0, 192, 192, 64, 0.5f);
+
+        factory = std::make_unique<EntityFactory>(SpriteSet{
+            aRock.get(), aRockSmall.get(), aBullet.get(), aExplosion.get(),
+            aShipExplosion.get(), aShip.get(), aShipThrust.get() });
+    }
+};
+
+// A World wired to observers the same way Game wires them.
+struct WorldFixture
+{
+    Assets assets;
+    GameSubject subject;
+    ScoreBoard board;
+    Recorder rec;
+    SoundEffectsObserver sfx;
+    World world;
+
+    WorldFixture() : world(*assets.factory, subject)
+    {
+        subject.registerObserver(&board);
+        subject.registerObserver(&rec);
+        subject.registerObserver(&sfx);
+    }
+};
+
+static int countAlive(World& w, EntityKind k)
+{
+    int n = 0;
+    for (auto& e : WorldTestAccess::entities(w))
+        if (e->kind == k && e->life) ++n;
+    return n;
+}
+
+static int countAliveRadius(World& w, EntityKind k, float radius)
+{
+    int n = 0;
+    for (auto& e : WorldTestAccess::entities(w))
+        if (e->kind == k && e->life && std::fabs(e->R - radius) < 0.01f) ++n;
+    return n;
+}
+
+static void addEntity(World& w, std::unique_ptr<Entity> e)
+{
+    WorldTestAccess::entities(w).push_back(std::move(e));
+}
+
+static void clearWorld(World& w)
+{
+    WorldTestAccess::entities(w).clear();
+    WorldTestAccess::spawned(w).clear();
+}
+
+// Runs updates until the level changes (a random spawn can delay a clear by a frame).
+static void advanceUntilLevelChange(World& w, int from)
+{
+    for (int i = 0; i < 1000 && w.getLevel() == from; ++i) w.update();
+}
+
+struct GameFixture
+{
+    RenderWindow window{ VideoMode({ W, H }), "Asteroids tests" };
+    Game game{ window };
+    GameFixture() { window.setVisible(false); }
+};
+
+// ---------------------------------------------------------------- tests: resources
+
+static void test_resources_exist_and_textures_load()
+{
+    const char* images[] = { "images/spaceship.png", "images/background.jpg", "images/rock.png",
+                             "images/rock_small.png", "images/fire_blue.png",
+                             "images/explosions/type_C.png", "images/explosions/type_B.png" };
+    for (const char* p : images) CHECK(std::filesystem::exists(p));
+
+    Assets a;
+    CHECK(a.loaded);
+}
+
+static void test_resources_sounds_and_font()
+{
+    const char* sounds[] = { "sounds/shoot.wav", "sounds/hit.wav", "sounds/crash.wav",
+                             "sounds/bomb.wav", "sounds/levelup.wav" };
+    for (const char* p : sounds) CHECK(std::filesystem::exists(p));
+
+    bool fontFound = std::filesystem::exists("C:/Windows/Fonts/arial.ttf") ||
+                     std::filesystem::exists("fonts/arial.ttf");
+    CHECK(fontFound);
+
+    SoundBuffer probe;
+    if (!probe.loadFromFile("sounds/shoot.wav"))
+        throw Skip{"SoundBuffer could not load (no audio output device?)"};
+}
+
+// ---------------------------------------------------------------- tests: design patterns
+
+static void test_singleton_single_instance()
+{
+    CHECK(&SoundManager::instance() == &SoundManager::instance());
+    CHECK(!std::is_copy_constructible<SoundManager>::value);
+    CHECK(!std::is_copy_assignable<SoundManager>::value);
+}
+
+static void test_observer_subject_notifies_and_unregisters()
+{
+    GameSubject subject;
+    Recorder r1, r2;
+    subject.registerObserver(&r1);
+    subject.registerObserver(&r2);
+
+    subject.notifyObservers(GameEvent::BulletFired);
+    CHECK(r1.count(GameEvent::BulletFired) == 1);
+    CHECK(r2.count(GameEvent::BulletFired) == 1);
+
+    subject.removeObserver(&r1);
+    subject.notifyObservers(GameEvent::ShipHit);
+    CHECK(r1.events.size() == 1);
+    CHECK(r2.count(GameEvent::ShipHit) == 1);
+}
+
+static void test_observer_scoreboard_counts_only_asteroid_kills()
+{
+    ScoreBoard b;
+    b.onGameEvent(GameEvent::ShipHit, 999);
+    b.onGameEvent(GameEvent::BulletFired, 5);
+    b.onGameEvent(GameEvent::LevelUp, 50);
+    CHECK(b.getScore() == 0);
+
+    b.onGameEvent(GameEvent::AsteroidDestroyed, POINTS_BIG_ASTEROID);
+    b.onGameEvent(GameEvent::AsteroidDestroyed, POINTS_SMALL_ASTEROID);
+    CHECK(b.getScore() == POINTS_BIG_ASTEROID + POINTS_SMALL_ASTEROID);
+
+    b.reset();
+    CHECK(b.getScore() == 0);
+}
+
+static void test_factory_creates_configured_entities()
+{
+    Assets a;
+    CHECK(a.loaded);
+    EntityFactory& f = *a.factory;
+
+    auto ship = f.createPlayer();
+    CHECK(ship->kind == EntityKind::Player);
+    CHECK(ship->x == W / 2.f && ship->y == H / 2.f);
+    CHECK(ship->R == SHIP_RADIUS);
+    CHECK(ship->anim == a.aShip.get());
+
+    auto big = f.createBigAsteroid(10.f, 20.f);
+    CHECK(big->kind == EntityKind::Asteroid);
+    CHECK(big->R == BIG_ASTEROID_RADIUS);
+    CHECK(big->anim == a.aRock.get());
+
+    auto small = f.createSmallAsteroid(10.f, 20.f);
+    CHECK(small->R == SMALL_ASTEROID_RADIUS);
+    CHECK(small->anim == a.aRockSmall.get());
+
+    ship->angle = 45.f;
+    auto bullet = f.createBullet(*ship);
+    CHECK(bullet->kind == EntityKind::Bullet);
+    CHECK(bullet->x == ship->x && bullet->y == ship->y);
+    CHECK(bullet->angle == 45.f);
+    CHECK(bullet->anim == a.aBullet.get());
+
+    CHECK(f.createExplosion(1, 2, true)->anim == a.aShipExplosion.get());
+    CHECK(f.createExplosion(1, 2, false)->anim == a.aExplosion.get());
+    CHECK(f.shipAnimation(true) == a.aShipThrust.get());
+    CHECK(f.shipAnimation(false) == a.aShip.get());
+}
+
+static void test_strategy_weapons_fire_through_world()
+{
+    BlasterWeapon blasterName;
+    BombWeapon bombName;
+    const WeaponStrategy* strategies[] = { &blasterName, &bombName };
+    CHECK(strategies[0]->name() == "Blaster");
+    CHECK(strategies[1]->name() == "Bomb");
+
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+
+    BlasterWeapon blaster2;
+    blaster2.fire(f.world);
+    CHECK(WorldTestAccess::spawned(f.world).size() == 1);
+    CHECK(f.rec.count(GameEvent::BulletFired) == 1);
+
+    BombWeapon bomb2;
+    bomb2.fire(f.world);   // bombs == START_BOMBS (1) after newGame
+    CHECK(f.world.getBombs() == 0);
+    CHECK(f.rec.count(GameEvent::BombDetonated) == 1);
+
+    bomb2.fire(f.world);   // no bombs left: nothing happens
+    CHECK(f.world.getBombs() == 0);
+    CHECK(f.rec.count(GameEvent::BombDetonated) == 1);
+}
+
+// ---------------------------------------------------------------- tests: physics and collisions
+
+static void test_physics_bullet_moves_along_angle_and_expires()
+{
+    Assets a;
+    auto ship = a.factory->createPlayer();
+    ship->x = 600.f;
+    ship->y = 400.f;
+    ship->angle = 0.f;
+
+    auto b = a.factory->createBullet(*ship);
+    b->update();
+    CHECK(std::fabs(b->x - 606.f) < 1e-3f);
+    CHECK(std::fabs(b->y - 400.f) < 1e-3f);
+    CHECK(b->life);
+
+    ship->x = W - 2.f;
+    auto edge = a.factory->createBullet(*ship);
+    edge->update();
+    CHECK(!edge->life);
+}
+
+static void test_physics_asteroid_wraps_at_edge()
+{
+    Assets a;
+    auto rock = a.factory->createBigAsteroid(W - 1.f, 100.f);
+    rock->dx = 4.f;
+    rock->dy = 0.f;
+    rock->update();
+    CHECK(rock->x == 0.f);
+    CHECK(std::fabs(rock->y - 100.f) < 1e-3f);
+}
+
+static void test_physics_ship_thrust_drag_and_speed_cap()
+{
+    Assets a;
+    auto ship = a.factory->createPlayer();
+    ship->angle = 0.f;
+    ship->thrust = true;
+    ship->update();
+    CHECK(std::fabs(ship->dx - 0.2f) < 1e-4f);
+
+    ship->thrust = false;
+    ship->dx = 10.f;
+    ship->dy = 0.f;
+    ship->update();
+    CHECK(std::fabs(ship->dx - 9.9f) < 1e-3f);   // drag 0.99 per frame
+
+    ship->dx = 100.f;
+    ship->update();
+    CHECK(std::fabs(ship->dx - 15.f) < 1e-3f);   // clamped to max speed 15
+}
+
+static void test_physics_collision_boundary()
+{
+    Assets a;
+    auto rock = a.factory->createBigAsteroid(500.f, 500.f);  // R = 25
+    auto shot = a.factory->createBullet(*a.factory->createPlayer());  // R = 10
+    shot->x = 500.f + 34.f;   // 34 < 25 + 10
+    shot->y = 500.f;
+    CHECK(isCollide(*rock, *shot));
+    shot->x = 500.f + 36.f;   // 36 > 35
+    CHECK(!isCollide(*rock, *shot));
+}
+
+// ---------------------------------------------------------------- tests: world rules
+
+static void test_world_new_game_setup()
+{
+    WorldFixture f;
+    f.world.newGame();
+    CHECK(f.world.getLevel() == 1);
+    CHECK(f.world.getBombs() == START_BOMBS);
+    CHECK(countAlive(f.world, EntityKind::Asteroid) == 5);   // 3 + 2 * level 1
+
+    Player& ship = f.world.getShip();
+    for (auto& e : WorldTestAccess::entities(f.world))
+    {
+        if (e->kind != EntityKind::Asteroid) continue;
+        bool tooClose = std::fabs(e->x - ship.x) < 200.f && std::fabs(e->y - ship.y) < 200.f;
+        CHECK(!tooClose);
+    }
+    CHECK(f.rec.count(GameEvent::LevelUp) == 0);   // level 1 is not announced
+}
+
+static void test_world_bullet_destroys_big_asteroid_scores_and_splits()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+
+    addEntity(f.world, f.assets.factory->createBigAsteroid(300.f, 300.f));
+    auto shot = f.assets.factory->createBullet(f.world.getShip());
+    shot->x = 294.f;   // moves to 300 on the update, on top of the asteroid
+    shot->y = 300.f;
+    addEntity(f.world, std::move(shot));
+
+    f.world.update();
+
+    CHECK(f.board.getScore() == POINTS_BIG_ASTEROID);
+    CHECK(f.rec.count(GameEvent::AsteroidDestroyed) == 1);
+    CHECK(countAliveRadius(f.world, EntityKind::Asteroid, BIG_ASTEROID_RADIUS) == 0);
+    CHECK(countAliveRadius(f.world, EntityKind::Asteroid, SMALL_ASTEROID_RADIUS) == 2);
+    CHECK(countAlive(f.world, EntityKind::Bullet) == 0);
+}
+
+static void test_world_bomb_inventory_and_detonation()
+{
+    WorldFixture f;
+    f.world.newGame();
+    int asteroids = countAlive(f.world, EntityKind::Asteroid);
+    int expectedPoints = 0;
+    for (auto& e : WorldTestAccess::entities(f.world))
+        if (e->kind == EntityKind::Asteroid)
+            expectedPoints += (e->R > SMALL_ASTEROID_RADIUS) ? POINTS_BIG_ASTEROID : POINTS_SMALL_ASTEROID;
+
+    CHECK(f.world.getBombs() == 1);
+    CHECK(f.world.detonateBomb());
+    CHECK(f.world.getBombs() == 0);
+    CHECK(countAlive(f.world, EntityKind::Asteroid) == 0);
+    CHECK(f.rec.count(GameEvent::BombDetonated) == 1);
+    CHECK(f.rec.count(GameEvent::AsteroidDestroyed) == asteroids);
+    CHECK(f.board.getScore() == expectedPoints);
+
+    CHECK(!f.world.detonateBomb());   // empty inventory
+    CHECK(f.rec.count(GameEvent::BombDetonated) == 1);
+}
+
+static void test_world_level_clear_grants_bomb_and_next_level()
+{
+    WorldFixture f;
+    f.world.newGame();
+    CHECK(f.world.detonateBomb());               // clears level 1, bombs 1 -> 0
+
+    advanceUntilLevelChange(f.world, 1);
+    CHECK(f.world.getLevel() == 2);
+    CHECK(f.world.getBombs() == 1);              // reward for clearing the level
+    CHECK(countAlive(f.world, EntityKind::Asteroid) == 7);   // 3 + 2 * level 2
+    CHECK(f.rec.count(GameEvent::LevelUp) == 1);
+    CHECK(f.rec.events.back().second == 2);
+}
+
+static void test_world_bomb_stock_capped_at_max()
+{
+    WorldFixture f;
+    f.world.newGame();
+    WorldTestAccess::setBombs(f.world, MAX_BOMBS);
+    clearWorld(f.world);
+
+    advanceUntilLevelChange(f.world, f.world.getLevel());
+    CHECK(f.world.getBombs() == MAX_BOMBS);
+}
+
+static void test_world_asteroid_count_capped_at_twenty()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    WorldTestAccess::setLevel(f.world, 8);
+    WorldTestAccess::startLevel(f.world);   // level 9: 3 + 18 = 21, capped at 20
+
+    CHECK(f.world.getLevel() == 9);
+    CHECK(countAlive(f.world, EntityKind::Asteroid) == 20);
+}
+
+static void test_world_ship_collision_resets_ship_and_reports_crash()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+
+    f.world.getShip().x = 100.f;
+    f.world.getShip().y = 100.f;
+    addEntity(f.world, f.assets.factory->createBigAsteroid(100.f, 100.f));
+
+    f.world.update();
+
+    CHECK(f.world.getShip().x == W / 2.f);
+    CHECK(f.world.getShip().y == H / 2.f);
+    CHECK(f.rec.count(GameEvent::ShipHit) == 1);
+    // The rock that hit the ship is gone. (A random edge spawn could add others, so check position.)
+    int leftAtImpact = 0;
+    for (auto& e : WorldTestAccess::entities(f.world))
+        if (e->kind == EntityKind::Asteroid && e->life && std::fabs(e->x - 100.f) < 1.f && std::fabs(e->y - 100.f) < 1.f)
+            ++leftAtImpact;
+    CHECK(leftAtImpact == 0);
+}
+
+// ---------------------------------------------------------------- tests: sound triggers
+
+static void test_sound_events_map_to_effects()
+{
+    REQUIRE_SOUND("shoot");
+    REQUIRE_SOUND("hit");
+    REQUIRE_SOUND("crash");
+    REQUIRE_SOUND("bomb");
+    REQUIRE_SOUND("levelup");
+
+    WorldFixture f;
+    SoundManager& audio = SoundManager::instance();
+
+    f.world.newGame();
+    clearWorld(f.world);
+
+    f.world.fireBullet();
+    CHECK(audio.lastPlayed == "shoot");
+
+    f.subject.notifyObservers(GameEvent::AsteroidDestroyed, POINTS_BIG_ASTEROID);
+    CHECK(audio.lastPlayed == "hit");
+
+    f.subject.notifyObservers(GameEvent::ShipHit);
+    CHECK(audio.lastPlayed == "crash");
+
+    f.world.detonateBomb();   // newGame gives one bomb; the field is empty, so no 'hit' follows
+    CHECK(audio.lastPlayed == "bomb");
+
+    f.subject.notifyObservers(GameEvent::LevelUp, 2);
+    CHECK(audio.lastPlayed == "levelup");
+}
+
+// ---------------------------------------------------------------- tests: Game (menu, pause, input)
+
+static void test_game_starts_in_menu_and_navigates()
+{
+    GameFixture g;
+    CHECK(GameTestAccess::state(g.game) == GameState::Menu);
+    CHECK(GameTestAccess::menuIndex(g.game) == 0);
+
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Down);
+    CHECK(GameTestAccess::menuIndex(g.game) == 1);
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Down);   // wraps to the top
+    CHECK(GameTestAccess::menuIndex(g.game) == 0);
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Up);     // wraps to the bottom
+    CHECK(GameTestAccess::menuIndex(g.game) == 1);
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Up);
+    CHECK(GameTestAccess::menuIndex(g.game) == 0);
+    CHECK(GameTestAccess::state(g.game) == GameState::Menu);
+}
+
+static void test_game_start_game_from_menu()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+
+    CHECK(GameTestAccess::state(g.game) == GameState::Playing);
+    CHECK(GameTestAccess::world(g.game).getLevel() == 1);
+    CHECK(GameTestAccess::world(g.game).getBombs() == START_BOMBS);
+    CHECK(GameTestAccess::score(g.game).getScore() == 0);
+    CHECK(GameTestAccess::weapon(g.game) == GameTestAccess::blaster(g.game));
+    CHECK(g.window.isOpen());
+}
+
+static void test_game_exit_from_menu_closes_window()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Down);
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    CHECK(!g.window.isOpen());
+}
+
+static void test_game_escape_in_menu_closes_window()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Escape);
+    CHECK(!g.window.isOpen());
+}
+
+static void test_game_pause_resume_and_main_menu()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+
+    GameTestAccess::playKey(g.game, Keyboard::Key::Escape);
+    CHECK(GameTestAccess::state(g.game) == GameState::Paused);
+
+    GameTestAccess::pausedKey(g.game, Keyboard::Key::Escape);
+    CHECK(GameTestAccess::state(g.game) == GameState::Playing);
+
+    GameTestAccess::playKey(g.game, Keyboard::Key::Escape);
+    GameTestAccess::pausedKey(g.game, Keyboard::Key::M);
+    CHECK(GameTestAccess::state(g.game) == GameState::Menu);
+    CHECK(GameTestAccess::menuIndex(g.game) == 0);
+
+    // M does nothing during play.
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    GameTestAccess::playKey(g.game, Keyboard::Key::M);
+    CHECK(GameTestAccess::state(g.game) == GameState::Playing);
+}
+
+static void test_game_pause_freezes_world()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    Player& ship = GameTestAccess::world(g.game).getShip();
+
+    ship.dx = 5.f;
+    float x0 = ship.x;
+    GameTestAccess::update(g.game);
+    CHECK(ship.x != x0);                 // playing: the ship moves
+
+    GameTestAccess::playKey(g.game, Keyboard::Key::Escape);
+    ship.dx = 5.f;
+    float x1 = ship.x;
+    GameTestAccess::update(g.game);
+    GameTestAccess::update(g.game);
+    CHECK(ship.x == x1);                 // paused: nothing moves
+}
+
+static void test_game_weapon_keys_and_bomb_hint()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    World& world = GameTestAccess::world(g.game);
+
+    GameTestAccess::playKey(g.game, Keyboard::Key::Num2);
+    CHECK(GameTestAccess::weapon(g.game) == GameTestAccess::bomb(g.game));
+
+    WorldTestAccess::setBombs(world, 0);
+    GameTestAccess::playKey(g.game, Keyboard::Key::Space);
+    CHECK(GameTestAccess::hintFrames(g.game) == HINT_FRAMES);
+    CHECK(world.getBombs() == 0);
+    CHECK(countAlive(world, EntityKind::Asteroid) == 5);   // nothing was detonated
+
+    GameTestAccess::playKey(g.game, Keyboard::Key::Num1);
+    CHECK(GameTestAccess::weapon(g.game) == GameTestAccess::blaster(g.game));
+    GameTestAccess::playKey(g.game, Keyboard::Key::Space);
+    CHECK(WorldTestAccess::spawned(world).size() == 1);   // one bullet queued
+}
+
+static void test_game_bomb_key_scores_and_clears_field()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    World& world = GameTestAccess::world(g.game);
+
+    GameTestAccess::playKey(g.game, Keyboard::Key::Num2);
+    GameTestAccess::playKey(g.game, Keyboard::Key::Space);
+
+    CHECK(world.getBombs() == 0);
+    CHECK(countAlive(world, EntityKind::Asteroid) == 0);
+    CHECK(GameTestAccess::score(g.game).getScore() > 0);
+}
+
+static void test_game_shooting_plays_sound()
+{
+    REQUIRE_SOUND("shoot");
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    SoundManager::instance().lastPlayed.clear();
+
+    GameTestAccess::playKey(g.game, Keyboard::Key::Space);   // blaster is the default
+    CHECK(SoundManager::instance().lastPlayed == "shoot");
+}
+
+// ---------------------------------------------------------------- runner
+
+struct TestCase
+{
+    const char* name;
+    void (*fn)();
+};
+
+int main()
+{
+    std::srand(12345);   // fixed seed keeps the random spawns repeatable
+
+    if (!std::filesystem::exists("images") || !std::filesystem::exists("sounds"))
+    {
+        std::cout << "Run this from the ChessForRealThisTime folder (images/ and sounds/ not found).\n";
+        return 2;
+    }
+
+    // Same sound set as Game, so sound tests can run without opening the game.
+    SoundManager& audio = SoundManager::instance();
+    audio.load("shoot", "sounds/shoot.wav");
+    audio.load("hit", "sounds/hit.wav");
+    audio.load("crash", "sounds/crash.wav");
+    audio.load("bomb", "sounds/bomb.wav");
+    audio.load("levelup", "sounds/levelup.wav");
+
+    const TestCase tests[] = {
+        { "Resources: images and textures load", test_resources_exist_and_textures_load },
+        { "Resources: sounds and font present", test_resources_sounds_and_font },
+        { "Pattern Singleton: one SoundManager", test_singleton_single_instance },
+        { "Pattern Observer: subject notify/unregister", test_observer_subject_notifies_and_unregisters },
+        { "Pattern Observer: ScoreBoard counts kills only", test_observer_scoreboard_counts_only_asteroid_kills },
+        { "Pattern Factory: entities configured", test_factory_creates_configured_entities },
+        { "Pattern Strategy: weapons fire via World", test_strategy_weapons_fire_through_world },
+        { "Physics: bullet movement and expiry", test_physics_bullet_moves_along_angle_and_expires },
+        { "Physics: asteroid edge wrap", test_physics_asteroid_wraps_at_edge },
+        { "Physics: thrust, drag, speed cap", test_physics_ship_thrust_drag_and_speed_cap },
+        { "Physics: collision boundary", test_physics_collision_boundary },
+        { "World: new game setup", test_world_new_game_setup },
+        { "World: bullet kill scores and splits", test_world_bullet_destroys_big_asteroid_scores_and_splits },
+        { "Bomb: inventory and detonation", test_world_bomb_inventory_and_detonation },
+        { "Level: clear grants bomb, next level", test_world_level_clear_grants_bomb_and_next_level },
+        { "Bomb: stock capped at MAX_BOMBS", test_world_bomb_stock_capped_at_max },
+        { "Level: asteroid count capped at 20", test_world_asteroid_count_capped_at_twenty },
+        { "World: ship collision and crash event", test_world_ship_collision_resets_ship_and_reports_crash },
+        { "Sound: events map to effects", test_sound_events_map_to_effects },
+        { "Menu: navigation with wrap", test_game_starts_in_menu_and_navigates },
+        { "Menu: Start Game begins play", test_game_start_game_from_menu },
+        { "Menu: Esc closes the window", test_game_escape_in_menu_closes_window },
+        { "Menu: Exit item closes the window", test_game_exit_from_menu_closes_window },
+        { "Pause: Esc pause/resume, M to menu", test_game_pause_resume_and_main_menu },
+        { "Pause: world frozen while paused", test_game_pause_freezes_world },
+        { "Weapons: keys 1/2, bomb hint with 0 bombs", test_game_weapon_keys_and_bomb_hint },
+        { "Bomb: Space detonates and scores", test_game_bomb_key_scores_and_clears_field },
+        { "Shooting: Space plays shoot sound", test_game_shooting_plays_sound },
+    };
+
+    int passed = 0, failed = 0, notTested = 0;
+    for (const TestCase& t : tests)
+    {
+        g_checksFailed = 0;
+        std::string status;
+        std::string detail;
+        try
+        {
+            t.fn();
+            status = g_checksFailed ? "FAIL" : "PASS";
+        }
+        catch (const Skip& s)
+        {
+            status = "NOT TESTED";
+            detail = s.why;
+        }
+        catch (const std::exception& e)
+        {
+            status = "FAIL";
+            detail = std::string("exception: ") + e.what();
+        }
+
+        if (status == "PASS") ++passed;
+        else if (status == "FAIL") ++failed;
+        else ++notTested;
+
+        std::cout << status << "\t" << t.name;
+        if (!detail.empty()) std::cout << "\t(" << detail << ")";
+        std::cout << "\n";
+    }
+
+    std::cout << "\nTotal " << (passed + failed + notTested) << ": PASS " << passed
+              << ", FAIL " << failed << ", NOT TESTED " << notTested << "\n";
+    return failed ? 1 : 0;
+}

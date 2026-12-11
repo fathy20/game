@@ -1,5 +1,14 @@
 #include "Game.h"
 
+#include <iostream>
+
+// Asset paths are relative to the working directory (the project folder when run from Visual Studio).
+// A missing file is reported on stderr instead of failing silently.
+static void reportIfMissing(bool loaded, const char* path)
+{
+    if (!loaded) std::cerr << "Asteroids: could not load asset: " << path << "\n";
+}
+
 Game::Game(RenderWindow& w)
     : window(w),
       background(texBackground),
@@ -15,26 +24,27 @@ Game::Game(RenderWindow& w)
       world(factory, subject),
       weapon(&blaster)
 {
-    texShip.loadFromFile("images/spaceship.png");
-    texBackground.loadFromFile("images/background.jpg");
-    texExplosion.loadFromFile("images/explosions/type_C.png");
-    texRock.loadFromFile("images/rock.png");
-    texBullet.loadFromFile("images/fire_blue.png");
-    texRockSmall.loadFromFile("images/rock_small.png");
-    texShipExplosion.loadFromFile("images/explosions/type_B.png");
+    reportIfMissing(texShip.loadFromFile("images/spaceship.png"), "images/spaceship.png");
+    reportIfMissing(texBackground.loadFromFile("images/background.jpg"), "images/background.jpg");
+    reportIfMissing(texExplosion.loadFromFile("images/explosions/type_C.png"), "images/explosions/type_C.png");
+    reportIfMissing(texRock.loadFromFile("images/rock.png"), "images/rock.png");
+    reportIfMissing(texBullet.loadFromFile("images/fire_blue.png"), "images/fire_blue.png");
+    reportIfMissing(texRockSmall.loadFromFile("images/rock_small.png"), "images/rock_small.png");
+    reportIfMissing(texShipExplosion.loadFromFile("images/explosions/type_B.png"), "images/explosions/type_B.png");
 
     texShip.setSmooth(true);
     texBackground.setSmooth(true);
     background.setTexture(texBackground, true);
 
     fontLoaded = font.openFromFile("C:/Windows/Fonts/arial.ttf") || font.openFromFile("fonts/arial.ttf");
+    reportIfMissing(fontLoaded, "C:/Windows/Fonts/arial.ttf or fonts/arial.ttf");
 
     SoundManager& audio = SoundManager::instance();
-    audio.load("shoot", "sounds/shoot.wav");
-    audio.load("hit", "sounds/hit.wav");
-    audio.load("crash", "sounds/crash.wav");
-    audio.load("bomb", "sounds/bomb.wav");
-    audio.load("levelup", "sounds/levelup.wav");
+    reportIfMissing(audio.load("shoot", "sounds/shoot.wav"), "sounds/shoot.wav");
+    reportIfMissing(audio.load("hit", "sounds/hit.wav"), "sounds/hit.wav");
+    reportIfMissing(audio.load("crash", "sounds/crash.wav"), "sounds/crash.wav");
+    reportIfMissing(audio.load("bomb", "sounds/bomb.wav"), "sounds/bomb.wav");
+    reportIfMissing(audio.load("levelup", "sounds/levelup.wav"), "sounds/levelup.wav");
 
     subject.registerObserver(&scoreBoard);
     subject.registerObserver(&sfx);

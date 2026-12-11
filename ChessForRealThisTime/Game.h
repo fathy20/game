@@ -19,6 +19,8 @@ public:
     explicit Game(RenderWindow& window);
     void run();
 
+    friend struct GameTestAccess;  // test-only access, see tests/GameTests.cpp
+
 private:
     void handleEvents();
     void onMenuKey(Keyboard::Key key);

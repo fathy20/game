@@ -84,6 +84,8 @@ public:
     int getLevel() const { return level; }
     int getBombs() const { return bombs; }
 
+    friend struct WorldTestAccess;  // test-only access, see tests/GameTests.cpp
+
 private:
     void startLevel()
     {

@@ -20,13 +20,22 @@ public:
     SoundManager(const SoundManager&) = delete;
     SoundManager& operator=(const SoundManager&) = delete;
 
+    // Loading a name twice keeps the first buffer: replacing it would destroy
+    // a buffer that a playing Sound still refers to.
     bool load(const std::string& name, const std::string& path)
     {
+        if (buffers.count(name)) return true;
         auto buffer = std::make_unique<SoundBuffer>();
         if (!buffer->loadFromFile(path)) return false;
         buffers[name] = std::move(buffer);
         return true;
     }
+
+    bool has(const std::string& name) const { return buffers.count(name) > 0; }
+
+    // Recorded for tests: the last sound started and how many were started.
+    std::string lastPlayed;
+    int playCount = 0;
 
     void play(const std::string& name)
     {
@@ -42,6 +51,8 @@ public:
 
         auto sound = std::make_unique<Sound>(*it->second);
         sound->play();
+        lastPlayed = name;
+        ++playCount;
         playing.push_back(std::move(sound));
     }
 
