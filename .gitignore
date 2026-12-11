@@ -42,3 +42,5 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+# Build outputs in project folders
+ChessForRealThisTime/x64/

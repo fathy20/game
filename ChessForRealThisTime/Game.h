@@ -1,0 +1,62 @@
+#pragma once
+#include "Config.h"
+#include "Entities.h"
+#include "EntityFactory.h"
+#include "Observer.h"
+#include "ScoreBoard.h"
+#include "SoundManager.h"
+#include "Weapons.h"
+#include "World.h"
+#include <string>
+
+enum class GameState { Menu, Playing, Paused };
+
+// Game owns the window loop, input, rendering and the assets. Game logic is
+// delegated to World; scoring and sound are Observers attached to World's events.
+class Game
+{
+public:
+    explicit Game(RenderWindow& window);
+    void run();
+
+private:
+    void handleEvents();
+    void onMenuKey(Keyboard::Key key);
+    void onPlayingKey(Keyboard::Key key);
+    void onPausedKey(Keyboard::Key key);
+    void startNewGame();
+
+    void update();
+    void render();
+    void drawMenu();
+    void drawHud();
+    void drawPauseOverlay();
+    void drawText(const std::string& text, unsigned size, Vector2f pos, Color color, bool centered = false);
+
+    // Member order matters: textures are declared before the sprites and
+    // animations that reference them, and those before the factory.
+    RenderWindow& window;
+
+    Texture texShip, texBackground, texExplosion, texRock, texBullet, texRockSmall, texShipExplosion;
+    Sprite background;
+    Animation animExplosion, animRock, animRockSmall, animBullet, animShip, animShipThrust, animShipExplosion;
+
+    Font font;
+    bool fontLoaded = false;
+
+    EntityFactory factory;
+    GameSubject subject;
+    ScoreBoard scoreBoard;
+    SoundEffectsObserver sfx;
+    World world;
+
+    BlasterWeapon blaster;
+    BombWeapon bomb;
+    WeaponStrategy* weapon;
+
+    GameState state = GameState::Menu;
+    int menuIndex = 0;
+    int bannerFrames = 0;
+    int hintFrames = 0;
+    int lastLevel = 0;
+};
