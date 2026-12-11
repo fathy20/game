@@ -9,8 +9,13 @@
 #include "Weapons.h"
 #include "World.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <thread>
+#ifdef _DEBUG
+#include <crtdbg.h>   // heap checkpoints for leak checks (Debug CRT only)
+#endif
 #include <ctime>
 #include <filesystem>
 #include <iostream>
@@ -46,6 +51,8 @@ struct GameTestAccess
     static void playKey(Game& g, Keyboard::Key k) { g.onPlayingKey(k); }
     static void pausedKey(Game& g, Keyboard::Key k) { g.onPausedKey(k); }
     static void update(Game& g) { g.update(); }
+    static Game::HudText hud(const Game& g) { return g.buildHud(); }
+    static int bannerFrames(const Game& g) { return g.bannerFrames; }
 };
 
 // ---------------------------------------------------------------- harness
@@ -525,6 +532,24 @@ static void test_sound_events_map_to_effects()
     CHECK(audio.lastPlayed == "levelup");
 }
 
+// Real audio: the device must report the sound as playing, then as finished after its length.
+static void test_sound_playback_starts_and_ends()
+{
+    REQUIRE_SOUND("hit");
+    SoundBuffer probe;
+    if (!probe.loadFromFile("sounds/hit.wav")) throw Skip{"could not reopen sounds/hit.wav"};
+    float seconds = probe.getDuration().asSeconds();
+
+    SoundManager& audio = SoundManager::instance();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));   // let earlier tests' sounds finish
+    CHECK(audio.playingVoices() == 0);
+    audio.play("hit");
+    CHECK(audio.playingVoices() >= 1);   // device accepted the sound
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<int>(seconds * 1000) + 400));
+    CHECK(audio.playingVoices() == 0);   // it finished on its own
+}
+
 // ---------------------------------------------------------------- tests: Game (menu, pause, input)
 
 static void test_game_starts_in_menu_and_navigates()
@@ -659,6 +684,145 @@ static void test_game_shooting_plays_sound()
     CHECK(SoundManager::instance().lastPlayed == "shoot");
 }
 
+// ---------------------------------------------------------------- tests: HUD text
+
+static void test_hud_text_values()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    auto h = GameTestAccess::hud(g.game);   // HudText is private to Game; auto keeps the test outside it
+
+    CHECK(h.score == "Score: 0");
+    CHECK(h.level == "Level: 1");
+    CHECK(h.bombs == "Bombs: 1");
+    CHECK(h.weapon == "Weapon: Blaster   (Esc = pause)");
+    CHECK(h.banner == "Level 1");   // banner shows on start
+    CHECK(h.hint.empty());
+
+    // Bomb: score and bomb count follow the world.
+    GameTestAccess::playKey(g.game, Keyboard::Key::Num2);
+    GameTestAccess::playKey(g.game, Keyboard::Key::Space);
+    h = GameTestAccess::hud(g.game);
+    int score = GameTestAccess::score(g.game).getScore();
+    CHECK(score > 0);
+    CHECK(h.score == "Score: " + std::to_string(score));
+    CHECK(h.bombs == "Bombs: 0");
+    CHECK(h.weapon == "Weapon: Bomb   (Esc = pause)");
+
+    // Space with no bombs shows the hint text.
+    GameTestAccess::playKey(g.game, Keyboard::Key::Space);
+    CHECK(GameTestAccess::hud(g.game).hint == "No bombs left!");
+}
+
+static void test_hud_banner_expires_and_returns_on_new_level()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    CHECK(GameTestAccess::bannerFrames(g.game) == BANNER_FRAMES);
+
+    for (int i = 0; i < BANNER_FRAMES + 2; ++i) GameTestAccess::update(g.game);
+    CHECK(GameTestAccess::bannerFrames(g.game) == 0);
+    CHECK(GameTestAccess::hud(g.game).banner.empty());
+
+    // Clearing the level with the bomb starts level 2 and shows the banner again.
+    GameTestAccess::playKey(g.game, Keyboard::Key::Num2);
+    GameTestAccess::playKey(g.game, Keyboard::Key::Space);
+    for (int i = 0; i < 1000 && GameTestAccess::world(g.game).getLevel() == 1; ++i)
+        GameTestAccess::update(g.game);
+    CHECK(GameTestAccess::world(g.game).getLevel() == 2);
+    CHECK(GameTestAccess::hud(g.game).banner == "Level 2");
+    CHECK(GameTestAccess::hud(g.game).level == "Level: 2");
+}
+
+// ---------------------------------------------------------------- tests: stress
+
+// Random play in the world: shooting, bombs, collisions, level changes, restarts.
+// Checks invariants after every frame instead of only at the end.
+static void test_stress_world_random_play()
+{
+    WorldFixture f;
+    int checksBefore = g_checksFailed;
+    int levelsSeen = 0;
+    int bombsUsed = 0, shots = 0, shipHits = 0;
+    int lastScore = 0;
+
+    for (int cycle = 0; cycle < 60; ++cycle)
+    {
+        f.world.newGame();
+        f.board.reset();
+        lastScore = 0;
+        int lastLevel = f.world.getLevel();
+
+        for (int frame = 0; frame < 3000; ++frame)
+        {
+            int roll = std::rand() % 100;
+            Player& ship = f.world.getShip();
+            ship.angle += static_cast<float>(std::rand() % 7 - 3);
+            ship.thrust = (std::rand() % 3) == 0;
+
+            if (roll < 12) { f.world.fireBullet(); ++shots; }
+            else if (roll < 13) { if (f.world.detonateBomb()) ++bombsUsed; }
+
+            f.world.update();
+
+            CHECK(f.world.getBombs() >= 0 && f.world.getBombs() <= MAX_BOMBS);
+            CHECK(std::isfinite(f.world.getShip().x) && std::isfinite(f.world.getShip().y));
+            CHECK(f.world.getShip().x >= 0.f && f.world.getShip().x <= W);
+            CHECK(f.world.getShip().y >= 0.f && f.world.getShip().y <= H);
+            CHECK(f.board.getScore() >= lastScore);
+            CHECK(f.world.getLevel() >= lastLevel);
+            CHECK(WorldTestAccess::entities(f.world).size() < 1000);
+            // Rocks from a level are capped at 20; splits add a few more, so allow headroom.
+            CHECK(countAlive(f.world, EntityKind::Asteroid) < 200);
+
+            lastScore = f.board.getScore();
+            if (f.world.getLevel() != lastLevel) { ++levelsSeen; lastLevel = f.world.getLevel(); }
+        }
+        shipHits += f.rec.count(GameEvent::ShipHit);
+    }
+
+    std::cout << "      stress: shots=" << shots << " bombs=" << bombsUsed
+              << " levelChanges=" << levelsSeen << " shipHits=" << shipHits
+              << " events=" << f.rec.events.size() << "\n";
+    CHECK(levelsSeen > 0);
+    CHECK(shots > 0);
+    CHECK(bombsUsed > 0);
+    CHECK(g_checksFailed == checksBefore);
+}
+
+// Repeated start/pause/menu/restart cycles through the Game input handlers.
+static void test_stress_game_restarts()
+{
+    GameFixture g;
+    int starts = 0;
+    for (int cycle = 0; cycle < 200; ++cycle)
+    {
+        GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+        CHECK(GameTestAccess::state(g.game) == GameState::Playing);
+        CHECK(GameTestAccess::world(g.game).getLevel() == 1);   // restart begins at level 1
+        CHECK(GameTestAccess::score(g.game).getScore() == 0);
+        ++starts;
+
+        for (int i = 0; i < 120; ++i)
+        {
+            if (i % 10 == 0) GameTestAccess::playKey(g.game, Keyboard::Key::Space);
+            if (i % 37 == 0) GameTestAccess::playKey(g.game, Keyboard::Key::Num2);
+            if (i % 41 == 0) GameTestAccess::playKey(g.game, Keyboard::Key::Num1);
+            if (i % 23 == 0) GameTestAccess::playKey(g.game, Keyboard::Key::Escape);
+            if (i % 23 == 0 && GameTestAccess::state(g.game) == GameState::Paused)
+                GameTestAccess::pausedKey(g.game, Keyboard::Key::Escape);
+            if (GameTestAccess::state(g.game) == GameState::Playing) GameTestAccess::update(g.game);
+        }
+
+        GameTestAccess::playKey(g.game, Keyboard::Key::Escape);
+        CHECK(GameTestAccess::state(g.game) == GameState::Paused);
+        GameTestAccess::pausedKey(g.game, Keyboard::Key::M);
+        CHECK(GameTestAccess::state(g.game) == GameState::Menu);
+    }
+    std::cout << "      restarts: " << starts << "\n";
+    CHECK(g.window.isOpen());
+}
+
 // ---------------------------------------------------------------- runner
 
 struct TestCase
@@ -670,6 +834,14 @@ struct TestCase
 int main()
 {
     std::srand(12345);   // fixed seed keeps the random spawns repeatable
+
+#ifdef _DEBUG
+    // Leak check: the CRT prints every heap block still allocated when the program exits
+    // (after static objects are destroyed), to stdout. "Detected memory leaks!" = a leak.
+    _CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_FILE);
+    _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDOUT);
+    _CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
+#endif
 
     if (!std::filesystem::exists("images") || !std::filesystem::exists("sounds"))
     {
@@ -714,6 +886,11 @@ int main()
         { "Weapons: keys 1/2, bomb hint with 0 bombs", test_game_weapon_keys_and_bomb_hint },
         { "Bomb: Space detonates and scores", test_game_bomb_key_scores_and_clears_field },
         { "Shooting: Space plays shoot sound", test_game_shooting_plays_sound },
+        { "Sound: real playback starts and ends", test_sound_playback_starts_and_ends },
+        { "HUD: score, bombs, level, weapon text", test_hud_text_values },
+        { "HUD: level banner expires and returns", test_hud_banner_expires_and_returns_on_new_level },
+        { "Stress: random play, invariants every frame", test_stress_world_random_play },
+        { "Stress: 200 start/pause/menu restarts", test_stress_game_restarts },
     };
 
     int passed = 0, failed = 0, notTested = 0;

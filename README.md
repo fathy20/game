@@ -11,10 +11,46 @@
 ## Students
 | Name | ID |
 |---|---|
-| Ahmed Ragab | 192200247 |
-| Amar Yasser | 192200277 |
-| Mohamed Mohsen | 192200233 |
-| Gamal Abdelnaser | 192200379 |
+| Fathy Ahmed | 192200211 |
+| Abdullah Reda | 192200212 |
+
+---
+
+## Quick Start (players)
+1. Download `release/Asteroids-FinalProject-Release-x64.zip` (or build it, see below) and extract the whole folder.
+2. Double-click `ChessForRealThisTime.exe`. It runs from any folder and needs no Visual Studio.
+3. Windows 10 or 11, 64-bit.
+
+## Controls
+| Key | Action |
+|---|---|
+| Up / Down, Enter | Menu: move the selection, choose (Start Game / Exit) |
+| Esc (menu) | Quit |
+| Left / Right | Rotate the ship |
+| Up | Thrust |
+| Space | Fire the current weapon |
+| 1 | Blaster (default) |
+| 2 | Bomb weapon: Space destroys every asteroid on screen |
+| Esc (in game) | Pause |
+| Esc (paused) | Resume |
+| M (paused) | Back to the main menu |
+
+**HUD:** score (20 points per large asteroid, 50 per small one), level, bombs, current weapon.
+**Bombs:** you start with 1; clearing a level gives +1 (max 5). A level-up banner shows at the start of each level.
+
+## Building (developers)
+1. Run `powershell -ExecutionPolicy Bypass -File tools\get_sfml.ps1` once (downloads the SFML 3.0.2 runtime DLLs into `sfml-bin\`).
+2. Open `ChessForRealThisTime.sln` in Visual Studio, choose Debug or Release | x64, and build.
+   The build copies `images\`, `sounds\` and the SFML DLLs next to the exe.
+3. Run the automated tests (see `docs/TestReport.md`):
+   - `powershell -ExecutionPolicy Bypass -File ChessForRealThisTime\tests\run_tests.ps1`
+   - `powershell -ExecutionPolicy Bypass -File ChessForRealThisTime\tests\ui_smoke.ps1`
+   - `powershell -ExecutionPolicy Bypass -File ChessForRealThisTime\tests\ui_gameplay.ps1`
+4. Create the portable package: `powershell -ExecutionPolicy Bypass -File tools\package.ps1`
+
+## Documents
+- `docs/Report.md`: course report (design patterns, UML, implementation).
+- `docs/TestReport.md`: test results, with PASS / FAIL / NOT TESTED for each feature.
 
 ---
 

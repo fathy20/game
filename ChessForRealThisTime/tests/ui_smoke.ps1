@@ -5,6 +5,12 @@
 # Needs the built game (x64\Debug\ChessForRealThisTime.exe) and an interactive desktop session.
 # Usage:  powershell -ExecutionPolicy Bypass -File tests\ui_smoke.ps1
 
+param(
+    # Which exe to test (default: the Debug build). Use the Release exe to test the package.
+    [string]$ExePath = '',
+    # Folder the game is started in. Any folder works; the default is a folder that is not the exe folder.
+    [string]$WorkingDir = $env:TEMP
+)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
@@ -20,7 +26,7 @@ public class Win32 {
 
 $project = Split-Path -Parent $PSScriptRoot
 $solution = Split-Path -Parent $project
-$exe = Join-Path $solution 'x64\Debug\ChessForRealThisTime.exe'
+$exe = if ($ExePath) { $ExePath } else { Join-Path $solution 'x64\Debug\ChessForRealThisTime.exe' }
 if (-not (Test-Path $exe)) { throw "Game not built: $exe" }
 
 # Set 1 scan codes. Extended keys (arrows) need the 0xE0 flag.
@@ -59,7 +65,7 @@ function Send($name, $pauseMs = 700) {
     Start-Sleep -Milliseconds $pauseMs
 }
 
-$proc = Start-Process -FilePath $exe -WorkingDirectory (Join-Path $solution 'ChessForRealThisTime') -PassThru
+$proc = Start-Process -FilePath $exe -WorkingDirectory $WorkingDir -PassThru
 $script:hwnd = [IntPtr]::Zero
 for ($i = 0; $i -lt 100 -and $script:hwnd -eq [IntPtr]::Zero; $i++) {
     Start-Sleep -Milliseconds 100

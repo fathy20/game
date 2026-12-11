@@ -33,6 +33,13 @@ public:
 
     bool has(const std::string& name) const { return buffers.count(name) > 0; }
 
+    // Number of sounds the audio device is playing right now (used by tests).
+    int playingVoices() const
+    {
+        return static_cast<int>(std::count_if(playing.begin(), playing.end(),
+            [](const std::unique_ptr<Sound>& s) { return s->getStatus() == SoundSource::Status::Playing; }));
+    }
+
     // Recorded for tests: the last sound started and how many were started.
     std::string lastPlayed;
     int playCount = 0;

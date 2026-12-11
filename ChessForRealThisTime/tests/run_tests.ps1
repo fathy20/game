@@ -18,7 +18,7 @@ $out = Join-Path $project 'tests\out'
 New-Item -ItemType Directory -Force $out | Out-Null
 
 $build = "call `"$vcvars`" >nul && cd /d `"$project`" && " +
-         "cl /nologo /EHsc /std:c++17 /MDd /Zi /I`"$solution\include`" /I. " +
+         "cl /nologo /EHsc /std:c++17 /MDd /D_DEBUG /Zi /I`"$solution\include`" /I. " +
          "/Fe:tests\out\GameTests.exe /Fo:tests\out\ /Fd:tests\out\ " +
          "tests\GameTests.cpp Game.cpp " +
          "/link /LIBPATH:`"$solution\lib`" sfml-graphics-d.lib sfml-window-d.lib sfml-system-d.lib sfml-audio-d.lib sfml-network-d.lib"
@@ -26,8 +26,8 @@ $build = "call `"$vcvars`" >nul && cd /d `"$project`" && " +
 cmd /c $build
 if ($LASTEXITCODE -ne 0) { throw "Build failed (exit $LASTEXITCODE)." }
 
-# The test exe loads the SFML DLLs from the solution's x64\Debug folder.
-$env:PATH = "$solution\x64\Debug;$env:PATH"
+# The test exe loads the SFML DLLs from sfml-bin (run tools\get_sfml.ps1 once).
+$env:PATH = "$solution\sfml-bin;$env:PATH"
 Push-Location $project
 try {
     & "$out\GameTests.exe" | Tee-Object -FilePath (Join-Path $out 'results.txt')

@@ -189,20 +189,31 @@ void Game::drawMenu()
              18, Vector2f(W / 2.f, H - 75.f), Color(160, 160, 160), true);
 }
 
+Game::HudText Game::buildHud() const
+{
+    HudText hud;
+    hud.score = "Score: " + std::to_string(scoreBoard.getScore());
+    hud.level = "Level: " + std::to_string(world.getLevel());
+    hud.bombs = "Bombs: " + std::to_string(world.getBombs());
+    hud.weapon = "Weapon: " + weapon->name() + "   (Esc = pause)";
+    if (bannerFrames > 0) hud.banner = "Level " + std::to_string(world.getLevel());
+    if (hintFrames > 0) hud.hint = "No bombs left!";
+    return hud;
+}
+
 void Game::drawHud()
 {
-    drawText("Score: " + std::to_string(scoreBoard.getScore()), 24, Vector2f(20.f, 15.f), Color::White);
-    drawText("Level: " + std::to_string(world.getLevel()), 24, Vector2f(20.f, 45.f), Color::White);
-    drawText("Bombs: " + std::to_string(world.getBombs()), 24, Vector2f(20.f, 75.f), Color::White);
-    drawText("Weapon: " + weapon->name() + "   (Esc = pause)", 18, Vector2f(20.f, H - 35.f),
-             Color(200, 200, 200));
+    HudText hud = buildHud();
+    drawText(hud.score, 24, Vector2f(20.f, 15.f), Color::White);
+    drawText(hud.level, 24, Vector2f(20.f, 45.f), Color::White);
+    drawText(hud.bombs, 24, Vector2f(20.f, 75.f), Color::White);
+    drawText(hud.weapon, 18, Vector2f(20.f, H - 35.f), Color(200, 200, 200));
 
-    if (bannerFrames > 0)
-        drawText("Level " + std::to_string(world.getLevel()), 60, Vector2f(W / 2.f, H / 3.f),
-                 Color::Yellow, true);
+    if (!hud.banner.empty())
+        drawText(hud.banner, 60, Vector2f(W / 2.f, H / 3.f), Color::Yellow, true);
 
-    if (hintFrames > 0)
-        drawText("No bombs left!", 28, Vector2f(W / 2.f, H - 120.f), Color::Red, true);
+    if (!hud.hint.empty())
+        drawText(hud.hint, 28, Vector2f(W / 2.f, H - 120.f), Color::Red, true);
 }
 
 void Game::drawPauseOverlay()

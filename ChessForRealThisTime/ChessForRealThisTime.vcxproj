@@ -126,13 +126,28 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <AdditionalIncludeDirectories>$(SolutionDir)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp17</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(SolutionDir)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>sfml-graphics.lib;sfml-window.lib;sfml-system.lib;sfml-audio.lib;sfml-network.lib;sfml-main.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+  </ItemDefinitionGroup>
+  <!-- Copies the game assets and the SFML runtime DLLs next to the exe (x64, Debug and Release).
+       The DLLs come from sfml-bin\ in the solution folder; run tools\get_sfml.ps1 once to fill it. -->
+  <ItemDefinitionGroup Condition="'$(Platform)'=='x64'">
+    <PostBuildEvent>
+      <Command>if not exist "$(OutDir)images" mkdir "$(OutDir)images"
+xcopy /Y /Q /E "$(ProjectDir)images\*" "$(OutDir)images\"
+if not exist "$(OutDir)sounds" mkdir "$(OutDir)sounds"
+xcopy /Y /Q /E "$(ProjectDir)sounds\*" "$(OutDir)sounds\"
+if exist "$(SolutionDir)sfml-bin\*.dll" (xcopy /Y /Q "$(SolutionDir)sfml-bin\*.dll" "$(OutDir)") else (echo WARNING: sfml-bin not found. Run tools\get_sfml.ps1 first.)</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="ChessForRealThisTime.cpp" />
