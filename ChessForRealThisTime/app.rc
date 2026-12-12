@@ -1,0 +1,54 @@
+// Application resources: icon, version information, and embedded game assets.
+// Generated list of assets: keep the names identical to the paths used in the code.
+#include <windows.h>
+
+APP_ICON ICON "app.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Software Design Patterns course team"
+      VALUE "FileDescription", "ASTEROIDS - space arcade game (single-player and LAN co-op)"
+      VALUE "FileVersion", "1.0.0.0"
+      VALUE "InternalName", "Asteroids"
+      VALUE "LegalCopyright", "Team: Fathy Ahmed, Abdullah Reda, Ahmed Ragab, Mohamed Mohsen. SFML under zlib/libpng license."
+      VALUE "OriginalFilename", "Asteroids.exe"
+      VALUE "ProductName", "ASTEROIDS"
+      VALUE "ProductVersion", "1.0.0"
+      VALUE "Comments", "Team: Fathy Ahmed 192200211, Abdullah Reda 192200212, Ahmed Ragab 192200247, Mohamed Mohsen 192200233"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+
+101 RCDATA "images/background.jpg"
+102 RCDATA "images/explosions/type_A.gif"
+103 RCDATA "images/explosions/type_A.png"
+104 RCDATA "images/explosions/type_B.gif"
+105 RCDATA "images/explosions/type_B.png"
+106 RCDATA "images/explosions/type_C.gif"
+107 RCDATA "images/explosions/type_C.png"
+108 RCDATA "images/fire_blue.png"
+109 RCDATA "images/fire_red.png"
+110 RCDATA "images/rock_small.png"
+111 RCDATA "images/rock.png"
+112 RCDATA "images/spaceship.png"
+113 RCDATA "sounds/bomb.wav"
+114 RCDATA "sounds/crash.wav"
+115 RCDATA "sounds/hit.wav"
+116 RCDATA "sounds/levelup.wav"
+117 RCDATA "sounds/powerup.wav"
+118 RCDATA "sounds/shoot.wav"

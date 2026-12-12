@@ -1,4 +1,5 @@
 #pragma once
+#include "Assets.h"
 #include "Observer.h"
 #include "SFML/Audio.hpp"
 #include <algorithm>
@@ -26,7 +27,11 @@ public:
     {
         if (buffers.count(name)) return true;
         auto buffer = std::make_unique<SoundBuffer>();
-        if (!buffer->loadFromFile(path)) return false;
+        std::vector<unsigned char> data;
+        bool ok = loadEmbeddedAsset(path, data)
+            ? buffer->loadFromMemory(data.data(), data.size())   // built into Asteroids.exe
+            : buffer->loadFromFile(path);                         // next to the exe (Debug/tests)
+        if (!ok) return false;
         buffers[name] = std::move(buffer);
         return true;
     }

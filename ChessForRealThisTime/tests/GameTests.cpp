@@ -278,9 +278,9 @@ static void test_factory_creates_configured_entities()
     CHECK(big->R == BIG_ASTEROID_RADIUS);
     CHECK(big->anim == a.aRock.get());
 
-    auto small = f.createSmallAsteroid(10.f, 20.f);
-    CHECK(small->R == SMALL_ASTEROID_RADIUS);
-    CHECK(small->anim == a.aRockSmall.get());
+    auto smallRock = f.createSmallAsteroid(10.f, 20.f);   // not 'small': windows.h defines that as a macro
+    CHECK(smallRock->R == SMALL_ASTEROID_RADIUS);
+    CHECK(smallRock->anim == a.aRockSmall.get());
 
     ship->angle = 45.f;
     auto bullet = f.createBullet(*ship);

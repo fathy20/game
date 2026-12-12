@@ -2,6 +2,7 @@
 #define _CRT_SECURE_NO_WARNINGS   // getenv is used by the temporary multiplayer trace
 #include "Game.h"
 
+#include "Assets.h"
 #include <windows.h>
 #include <cctype>
 #include <cstdlib>
@@ -35,13 +36,13 @@ Game::Game(RenderWindow& w)
       world(factory, subject),
       weapon(&blaster)
 {
-    reportIfMissing(texShip.loadFromFile("images/spaceship.png"), "images/spaceship.png");
-    reportIfMissing(texBackground.loadFromFile("images/background.jpg"), "images/background.jpg");
-    reportIfMissing(texExplosion.loadFromFile("images/explosions/type_C.png"), "images/explosions/type_C.png");
-    reportIfMissing(texRock.loadFromFile("images/rock.png"), "images/rock.png");
-    reportIfMissing(texBullet.loadFromFile("images/fire_blue.png"), "images/fire_blue.png");
-    reportIfMissing(texRockSmall.loadFromFile("images/rock_small.png"), "images/rock_small.png");
-    reportIfMissing(texShipExplosion.loadFromFile("images/explosions/type_B.png"), "images/explosions/type_B.png");
+    reportIfMissing(loadTextureAsset(texShip, "images/spaceship.png"), "images/spaceship.png");
+    reportIfMissing(loadTextureAsset(texBackground, "images/background.jpg"), "images/background.jpg");
+    reportIfMissing(loadTextureAsset(texExplosion, "images/explosions/type_C.png"), "images/explosions/type_C.png");
+    reportIfMissing(loadTextureAsset(texRock, "images/rock.png"), "images/rock.png");
+    reportIfMissing(loadTextureAsset(texBullet, "images/fire_blue.png"), "images/fire_blue.png");
+    reportIfMissing(loadTextureAsset(texRockSmall, "images/rock_small.png"), "images/rock_small.png");
+    reportIfMissing(loadTextureAsset(texShipExplosion, "images/explosions/type_B.png"), "images/explosions/type_B.png");
 
     texShip.setSmooth(true);
     texBackground.setSmooth(true);
