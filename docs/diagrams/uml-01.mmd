@@ -1,0 +1,103 @@
+classDiagram
+    class World {
+      -EntityFactory& factory
+      -GameSubject& subject
+      -vector~unique_ptr~Entity~~ entities
+      -vector~unique_ptr~Player~~ ships
+      -vector~PlayerState~ players
+      +newGame()
+      +update()
+      +fireBullet(int p)
+      +fireLaser(int p)
+      +detonateBomb(int p)
+      +holdFire(int p, bool held)
+      +writeSnapshot(Packet&)
+      +readSnapshot(Packet&)
+    }
+    class PlayerState {
+      +int lives
+      +int bombs
+      +int score
+      +int timers[]
+      +bool spectator
+    }
+    class Entity {
+      <<abstract>>
+      +float x, y, dx, dy, R, angle
+      +int owner
+      +update()
+      +draw(RenderWindow&)
+    }
+    class Player
+    class Asteroid
+    class Bullet
+    class Explosion
+    class GiftItem {
+      +PowerUpType type
+      +bool mystery
+    }
+    class EntityFactory {
+      +createPlayer(int)
+      +createBigAsteroid(x,y)
+      +createBullet(Player&)
+      +createGift(x,y,type)
+      +createMysteryBox(x,y)
+    }
+    class WeaponStrategy {
+      <<interface>>
+      +fire(World&)
+      +name()
+    }
+    class BlasterWeapon
+    class BombWeapon
+    class LaserWeapon
+    class GameSubject {
+      +registerObserver(GameObserver*)
+      +notifyObservers(GameEvent, int)
+    }
+    class GameObserver {
+      <<interface>>
+      +onGameEvent(GameEvent, int)
+    }
+    class ScoreBoard
+    class SoundEffectsObserver
+    class SoundManager {
+      +instance()$
+      +load(name, path)
+      +play(name)
+    }
+    class PlayerCommand {
+      <<abstract>>
+      +apply(World&, int)
+      +write(Packet&)
+    }
+    class NetworkSession {
+      +hostRoom(port)
+      +joinRoom(ip, port, code)
+      +send(Packet)
+      +poll(Packet&)
+      +leave()
+    }
+    World *-- Player
+    World *-- PlayerState
+    World *-- Entity
+    Entity <|-- Player
+    Entity <|-- Asteroid
+    Entity <|-- Bullet
+    Entity <|-- Explosion
+    Entity <|-- GiftItem
+    World ..> EntityFactory : creates via
+    WeaponStrategy <|.. BlasterWeapon
+    WeaponStrategy <|.. BombWeapon
+    WeaponStrategy <|.. LaserWeapon
+    GameSubject o--> GameObserver
+    GameObserver <|.. ScoreBoard
+    GameObserver <|.. SoundEffectsObserver
+    SoundEffectsObserver ..> SoundManager
+    PlayerCommand <|-- RotateCommand
+    PlayerCommand <|-- ThrustCommand
+    PlayerCommand <|-- ReverseCommand
+    PlayerCommand <|-- FireCommand
+    PlayerCommand <|-- HoldFireCommand
+    PlayerCommand ..> World : applies to
+    NetworkSession ..> PlayerCommand : carries

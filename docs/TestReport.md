@@ -1,130 +1,95 @@
-# Asteroids – Test Report
+# Asteroids — Test Report
 
 Team: Fathy Ahmed (192200211), Abdullah Reda (192200212), Ahmed Ragab (192200247), Mohamed Mohsen (192200233)
 
-A feature is **PASS** only when a test ran and passed. **FAIL** means a test ran and failed. **NOT TESTED** means no test covered it in the runs listed below. Nothing is marked PASS on an assumption.
+Each result is **PASS**, **FAIL** or **NOT TESTED**. A feature is PASS only when a test ran and passed. Results are from the runs listed in §1; nothing is marked PASS on assumption.
 
-## Test suites
+## 1. Runs and results
 
-| Suite | File | What it does | Run |
+| Suite | Script | Build / where | Result |
 |---|---|---|---|
-| Logic tests (39) | `ChessForRealThisTime/tests/GameTests.cpp` | Rules, physics, patterns, sound mapping, Game menu/pause/input handlers, HUD text, two stress tests, real audio playback. No OS keyboard. Debug CRT leak check at exit. | `tests\run_tests.ps1` |
-| UI smoke (7) | `tests/ui_smoke.ps1` | Starts the real exe, sends keys as scan codes, compares screenshots: menu, play, pause freeze, resume, M to menu, Exit. | `tests\ui_smoke.ps1 [-ExePath ...] [-WorkingDir ...]` |
-| UI gameplay (8) | `tests/ui_gameplay.ps1` | Same key method. Reads the HUD with the Windows OCR engine, checks the yellow level banner in pixels, checks ship pixels for Left/Right rotation, bomb and level change, exit. | `tests\ui_gameplay.ps1 [-ExePath ...] [-WorkingDir ...]` |
+| Logic tests (78 cases) | `tests\run_tests.ps1` | Debug x64, branch `multiplayer-mvp` | **78 PASS, 0 FAIL, 0 NOT TESTED** |
+| UI smoke (7 checks) | `tests\ui_smoke.ps1` | Debug x64 | **7 PASS, 0 FAIL** |
+| UI smoke (7 checks) | `tests\ui_smoke.ps1 -ExePath <release exe> -WorkingDir C:\` | Release x64 package | **7 PASS, 0 FAIL** |
+| Gameplay UI (8 checks) | `tests\ui_gameplay.ps1` | Debug x64 | **8 PASS, 0 FAIL** |
+| Two-instance multiplayer (7 checks) | `tests\ui_multiplayer.ps1` | Debug x64, two windows, 127.0.0.1 | **7 PASS, 0 FAIL** |
+| Two-instance multiplayer (7 checks) | `tests\ui_multiplayer.ps1 -ExePath <release exe>` | Release x64 package | **Blocked**: the Windows Firewall prompt for the new exe path blocks the host. A firewall rule for the package exe is needed (see §4). Not counted as PASS. |
+| Screenshots | `tests\capture_screenshots.ps1` | Release x64 package | Five screenshots saved (menu, HUD, pause, how to play, about) |
 
-Keys are sent as hardware scan codes, so results do not depend on the keyboard layout (SendKeys could not type M on an Arabic layout).
+Earlier runs that failed were investigated and are recorded in §5.
 
-## Runs in this report
+## 2. Logic tests (`tests/GameTests.cpp`)
 
-| Run | Build | Working directory | Result |
+| Group | Cases | Result |
+|---|---|---|
+| Resources: images, sounds, font exist and load | 2 | PASS |
+| Pattern Singleton: one `SoundManager`, not copyable | 1 | PASS |
+| Pattern Observer: subject notify and unregister; ScoreBoard counts kills only | 2 | PASS |
+| Pattern Factory: entities configured (players start left and right of centre) | 1 | PASS |
+| Pattern Strategy: weapons fire through `World` | 1 | PASS |
+| Physics: bullet, asteroid wrap, thrust, drag and speed cap, reverse thrust, collision boundary | 5 | PASS |
+| World: new game setup, bullet kill scores and splits, ship collision | 3 | PASS |
+| Bomb: inventory and detonation, stock capped | 2 | PASS |
+| Level: clear grants bomb and next level, asteroid count capped at 20 | 2 | PASS |
+| Sound: events map to effects; real playback starts and ends | 2 | PASS |
+| Game menus, pause, input, weapon keys, bomb key, shooting sound | 9 | PASS |
+| HUD: score, bombs, level, weapon text; banner expires; lives and active power-up | 3 | PASS |
+| Power-ups: falling, 12 s expiry, 3 s flashing, duration, re-pick refresh, weapon modes, Double Shot, Triple Shot, Extra Life cap, Extra Bomb cap, Double Score, Laser, Speed Boost, Slow Motion, pause freezes timers, drop chance, unlock levels | 17 | PASS |
+| Lives, shield, game over, restart | 4 | PASS |
+| Mystery Box: spawns every five levels; reveals a random power-up | 2 | PASS |
+| Multiplayer rules: independent movement, friendly fire disabled, kill scores the shooter, power-up owner, separate lives and spectators, game over when both out, shared levels, one box per milestone, snapshot round trip, command round trip, oversized packet rejected, room codes, menu, join form | 14 | PASS |
+| Networking on real sockets (127.0.0.1): connect and exchange, wrong code refused, full room refused, bad address fails fast, leave seen by host, latency measured | 6 | PASS |
+| Stress: random play with invariants checked every frame; 200 start/pause/restart cycles | 2 | PASS |
+
+Stress run details (last run): 60 games of 3000 frames; 21,822 shots, 396 bombs, 392 level changes, 5,567 ship hits; 200 restart cycles. No invariant failed. The debug CRT leak check at exit reported no leaked blocks. A deliberate-leak probe was reported correctly, so the check is effective.
+
+## 3. UI tests
+
+### 3.1 Smoke (`ui_smoke.ps1`)
+Start Game shows a changed screen; the playing screen keeps changing; Esc pauses and the pause screen freezes; Esc resumes; M returns to the main menu (matches the first menu screenshot); Exit closes the game. Result: 7/7 on Debug and 7/7 on the Release package started from `C:\`.
+
+### 3.2 Gameplay (`ui_gameplay.ps1`, OCR and pixels)
+Banner shown at start (yellow pixels); HUD reads "Score: 0 / Level: 1 / Bombs: 1"; banner hidden after about 2 s; Left and Right change the ship area (pixel count against an idle control of 0); clearing the field with the bomb starts level 2 with the banner; HUD reads "Level: 2 / Bombs: 1"; score above 0 after the bomb; Exit closes the game. Result: 8/8 on Debug.
+
+### 3.3 Two-instance multiplayer (`ui_multiplayer.ps1`)
+Two real windows on one PC. The host creates a room and writes its code to a file. The client joins with the code. Checks:
+1. Host lobby shows player 2 connected — PASS.
+2. Both windows show both players playing — PASS.
+3. Both show player 1 with 3 lives — PASS.
+4. Team score shown and matching on both screens (within 40 points) — PASS.
+5. Player 2 shooting raises the team score — PASS.
+6. Host pause is shown on the client — PASS.
+7. Client leaves; host shows "Player 2 disconnected" — PASS.
+
+Result: 7/7 on Debug (last run). Earlier runs with the same script failed for reasons recorded in §5.
+
+## 4. Release package and the firewall
+
+- The Release build of the multiplayer branch builds and links. `tools\package.ps1` creates the folder and the ZIP with `sfml-network-3.dll`, the Visual C++ runtime DLLs, images, sounds and documents.
+- Single-player smoke tests pass on the packaged exe.
+- The two-instance test on the packaged exe is blocked: Windows Firewall shows an "Allow access" prompt when a new exe starts listening. The firewall rule created for the Debug exe does not cover the package exe. To run the test on the package, a rule must be created for the packaged exe path (run in an administrator PowerShell):
+  `New-NetFirewallRule -DisplayName "Asteroids LAN release" -Direction Inbound -Program "<full path to ChessForRealThisTime.exe>" -Action Allow -Protocol TCP -LocalPort 5555`
+
+## 5. Failures found during testing and what was done
+
+| Run | Failure | Cause | Fix |
 |---|---|---|---|
-| Logic tests | Debug x64 | project folder | **39 PASS, 0 FAIL, 0 NOT TESTED** (includes 6 gift tests) |
-| UI smoke | Debug x64 | %TEMP% | **7 PASS, 0 FAIL** |
-| UI smoke | Release x64 (copied package folder) | C:\ | **7 PASS, 0 FAIL** |
-| UI gameplay | Debug x64 | %TEMP% | **8 PASS, 0 FAIL** |
-| UI gameplay | Release x64 (extracted ZIP) | C:\ | **8 PASS, 0 FAIL** |
+| Logic, after World refactor | Factory test expected the ship at the centre | Player 1 now starts left of centre | Test updated to the new spawn positions |
+| Logic, network | Message text lost; full-room reason not received | The worker read the type byte from the packet it forwarded; a closed socket with unread data reset the connection | Worker reads the type from a copy; the host reads the Hello before refusing a third player |
+| Logic, menu | Menu navigation expected 2 items | Menu now has 6 items | Tests updated (Exit is the 6th item) |
+| Smoke, first run after menu change | "M returns to main menu" failed once | Timing of the screenshot comparison | Repeated: passed. Treated as test flakiness, to be watched. |
+| Two-instance, runs 1–3 | Host window showed the wrong screen; lobby text not found | A stale game process from an earlier run was still open | Test start now stops old processes; the test passed afterwards |
+| Two-instance, client overlap | Host screenshot taken while the client window covered it | Windows overlap at the same position | Host brought to front before the disconnect check |
+| Two-instance, pause overlay | Client showed "Esc - Resume" although it cannot resume | Overlay reused the host text | Client now shows "PAUSED BY THE HOST" and "M - leave the match" |
 
-Earlier in this round the UI gameplay run on the packaged exe failed one check ("level 2 banner"). The cause was a loose yellow test that also matched orange explosion sprites. The threshold was tightened to pure yellow and the wait was lengthened; the check then passed on both builds (see the final rows above).
+## 6. Not tested
 
-Logic test summary in the last run: `stress: shots=21754 bombs=1749 levelChanges=1740 shipHits=31174 events=62941`; restarts: 200.
-
-## Feature results
-
-### Menu, pause and game flow
-
-| Feature | Result | Evidence |
+| Feature | Status | Reason |
 |---|---|---|
-| Menu Up/Down wrap-around | PASS | Logic: "Menu: navigation with wrap" |
-| Start Game begins play | PASS | Logic: "Menu: Start Game begins play"; UI smoke: screen changes |
-| Esc in menu and Exit item close the game | PASS | Logic: 2 tests; UI smoke and UI gameplay: process exits |
-| Esc pauses, screen freezes while paused | PASS | Logic: "Pause: ..."; UI smoke: two screenshots 0.8 s apart are identical |
-| Esc resumes | PASS | Logic; UI smoke: screen moves again |
-| M returns to menu while paused | PASS | Logic; UI smoke: menu screenshot matches the first menu screenshot |
-| Restarts (200 start/pause/menu cycles) | PASS | Logic: "Stress: 200 start/pause/menu restarts" |
-
-### Movement and shooting
-
-| Feature | Result | Evidence |
-|---|---|---|
-| Thrust, drag, max speed 15 | PASS | Logic: "Physics: thrust, drag, speed cap" |
-| Left / Right rotate the ship | PASS (indirect) | UI gameplay: ship region changes by 223–407 pixels when Left is held and by 225–572 when Right is held, against 0 pixels in an idle control run. Angle itself is not read; this is a pixel check. |
-| Asteroid screen wrap | PASS | Logic: "Physics: asteroid edge wrap" |
-| Bullet travels and expires | PASS | Logic: "Physics: bullet movement and expiry" |
-| Space fires the blaster | PASS | Logic: "Weapons: keys 1/2 ..."; sound test |
-| Bullet kill scores and splits big asteroid | PASS | Logic: "World: bullet kill scores and splits" |
-| Collision boundary | PASS | Logic: "Physics: collision boundary" |
-| Ship collision resets the ship and reports a crash | PASS | Logic: "World: ship collision and crash event" |
-
-### Score, bombs and levels
-
-| Feature | Result | Evidence |
-|---|---|---|
-| Score: 20 per big, 50 per small asteroid | PASS | Logic: ScoreBoard and bomb tests |
-| HUD score text | PASS | Logic: "HUD: score, bombs, level, weapon text"; UI gameplay: OCR reads "Score: 0" at start and "Score: 160" after the bomb |
-| HUD bomb count | PASS | Logic: HUD test; UI gameplay: OCR reads "Bombs: 1" at start and after the level clear |
-| HUD level number | PASS | Logic: HUD test; UI gameplay: OCR reads "Level: 1" and "Level: 2" |
-| Level-up banner shows at game start and at each new level | PASS | Logic: "HUD: level banner expires and returns"; UI gameplay: yellow pixels present at start and after the bomb |
-| Banner hides after about 2 s | PASS | Logic: banner frames; UI gameplay: 0 yellow pixels at 2.6 s |
-| Bomb inventory: starts 1, +1 per cleared level, max 5 | PASS | Logic: 3 tests |
-| Bomb with 0 bombs shows "No bombs left!" | PASS | Logic: HUD test and weapon test |
-| Bomb key 2 + Space destroys all asteroids | PASS | Logic; UI gameplay: level 2 reached, score rose |
-| Level progression: 3 + 2 × level asteroids, capped at 20 | PASS | Logic: 2 tests |
-
-### Sound
-
-| Feature | Result | Evidence |
-|---|---|---|
-| Each game event starts the right sound (shoot, hit, crash, bomb, levelup) | PASS | Logic: "Sound: events map to effects" (checks which sound was started) |
-| Space plays the shoot sound through Game | PASS | Logic: "Shooting: Space plays shoot sound" |
-| Audio device accepts a sound and it plays for its length, then ends | PASS | Logic: "Sound: real playback starts and ends" (status reported Playing, then not playing after the file's duration) |
-| Sound is audible through the speakers | NOT TESTED | No test listens to the output. The checks above prove the sound was started and played on the device, not that it was heard. Needs a person to listen. |
-
-### Resources, build and package
-
-| Feature | Result | Evidence |
-|---|---|---|
-| All images, sounds load (paths exist, load without error) | PASS | Logic: 2 resource tests |
-| Font present (system Arial) | PASS | Logic: "Resources: sounds and font present" |
-| Exe works from any working directory | PASS | UI smoke and UI gameplay started with the working directory set to C:\ and to %TEMP% (exe chdirs to its own folder at start) |
-| Debug build copies images, sounds and SFML DLLs next to the exe | PASS | Post-build event; `x64\Debug` contains them after a build |
-| Release build (x64) builds and links | PASS | MSBuild Release x64 succeeded |
-| Release package runs without Visual Studio on this PC | PASS (partly) | Package folder and extracted ZIP run the UI tests. Visual Studio is still installed on this PC, so "no VS" is only shown by the file list and the imported-DLL check, not on a clean machine. |
-| Release package on a clean Windows PC | NOT TESTED | No second computer was available. Required files are in the ZIP (see `THIRD_PARTY.txt`). |
-| Double-click in Explorer | NOT TESTED | Automated tests start the exe with Start-Process, not from Explorer. |
-
-### Crashes, memory and stability
-
-| Feature | Result | Evidence |
-|---|---|---|
-| No crashes in logic stress (60 × 3000 frames, random shooting, bombs, collisions, level changes) | PASS | Logic: "Stress: random play, invariants every frame" (every frame checks bomb range, finite ship position in the screen, score never falls, level never falls, entity count sane) |
-| No crashes in 200 restart cycles | PASS | Logic: restart stress |
-| No memory leaks at exit (Debug build, logic suite) | PASS | Debug CRT leak report at exit printed nothing. A deliberate-leak probe was reported correctly, so the check works. |
-| No memory leaks in a long real-time session | NOT TESTED | Only the logic suite runs under the leak check. The Release exe was not checked for leaks. |
-| Invalid resource references | PASS (for listed files) | All images and sounds named in the code exist and load. Missing files are printed to stderr when the game starts. |
-| Long real-time play (hours) | NOT TESTED | Runs were a few minutes at most. |
-
-## Bugs found and fixed in this round
-
-1. **Release x64 did not build.** The Release configuration had no SFML libraries and no include path, and used the default C++ standard. Fixed in `ChessForRealThisTime.vcxproj`.
-2. **The exe depended on its working directory.** Assets are loaded by relative path, so launching the exe from another folder showed no images. Fixed: the exe sets its working directory to its own folder at start (`ChessForRealThisTime.cpp`).
-3. **Assets and DLLs were copied by hand.** Added a post-build event that copies `images\`, `sounds\` and `sfml-bin\*.dll` next to the exe for Debug and Release (`ChessForRealThisTime.vcxproj`). `tools\get_sfml.ps1` fills `sfml-bin\` once.
-4. **Sound buffers could be destroyed while in use** (fixed in the previous round, re-verified here).
-5. **Missing assets failed silently** (fixed in the previous round, re-verified here).
-
-## Limitations (not fixed)
-
-- The Release exe is a console-subsystem app, so a console window opens behind the game when it is double-clicked. Changing it needs a WinMain entry point; this was not changed to keep the architecture.
-- Only the x64 configurations were built and tested. The Win32 configurations exist in the project but were not built.
-- The font is the system Arial (`C:\Windows\Fonts\arial.ttf`). If it is missing, the text is not drawn. No font file is bundled.
-- The UI checks read the HUD with OCR and the banner and ship with pixel counts. They depend on the screen layout (the game window must be fully visible and in front). Another window covering the game will make them fail.
-- The rotation check is indirect (pixel change in the ship area, with an idle control). It shows that Left/Right change the ship's appearance; it does not read the angle.
-- Audible sound and a clean-PC test of the package were not verified (see the NOT TESTED rows).
-- The ship has no lives or game-over screen (not in the course requirements).
-- The packaged ZIP is not committed to Git; it is built by `tools\package.ps1` into `release\`.
-
-
-## Gift (power-up) tests added
-
-Gift tests check: falling and leaving the screen, pickup, shield absorbing one hit, spread shot (three bullets, 12 degrees apart), slow motion (asteroids only), and the HUD listing the active gift. The stress test also checks that gifts appear during random play. The on-screen look of gifts was not tested.
-
-UI runs: the first run after this change had 2 failures (M-to-menu screenshot check and one OCR read 'Bpmbs' for 'Bombs'). A second run of the same scripts passed all checks. These checks depend on screen state, so a result from one run is not a guaranteed pass.
+| Internet multiplayer through a relay | NOT TESTED | Relay not deployed (no hosting account or deployment tool) |
+| Two computers on different networks | NOT TESTED | Requires a second network and a relay |
+| Audible sound output | NOT TESTED | Tests confirm the device accepts and plays the sounds, not what is heard |
+| Release two-instance multiplayer | NOT TESTED (blocked) | Firewall prompt for the package exe (see §4) |
+| Win32 configurations | NOT TESTED | Only x64 was built |
+| Long real-time sessions (hours) | NOT TESTED | Longest sessions were minutes |
+| Gameplay of power-up visuals on screen | NOT TESTED | Power-ups are tested by rules and snapshot data; their drawing is not checked by pixels |

@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant K as Keyboard
+    participant G as Game
+    participant S as WeaponStrategy
+    participant W as World
+    participant O as GameSubject
+    participant SB as ScoreBoard
+    participant SE as SoundEffectsObserver
+    K->>G: Space pressed
+    G->>S: activeWeapon()->fire(world)
+    S->>W: fireBullet(0)
+    W->>O: notifyObservers(BulletFired)
+    O->>SE: onGameEvent(BulletFired)
+    SE->>SE: SoundManager::play("shoot")
+    Note over W: bullet hits asteroid later
+    W->>O: notifyObservers(AsteroidDestroyed, 20)
+    O->>SB: onGameEvent -> score += 20

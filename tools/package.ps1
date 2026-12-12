@@ -42,7 +42,15 @@ foreach ($dll in 'MSVCP140.dll', 'VCRUNTIME140.dll', 'VCRUNTIME140_1.dll') {
 # 4. Documents.
 Copy-Item (Join-Path $solution 'README.md') $stage
 New-Item -ItemType Directory -Force (Join-Path $stage 'docs') | Out-Null
-Get-ChildItem (Join-Path $solution 'docs') -Filter '*.md' | Copy-Item -Destination (Join-Path $stage 'docs')
+Get-ChildItem (Join-Path $solution 'docs') -File | Where-Object { $_.Extension -in '.md', '.docx' } |
+    Copy-Item -Destination (Join-Path $stage 'docs')
+foreach ($folder in 'screenshots', 'diagrams') {
+    $src = Join-Path $solution "docs\$folder"
+    if (Test-Path $src) { Copy-Item $src (Join-Path $stage "docs\$folder") -Recurse }
+}
+Copy-Item (Join-Path $solution 'docs\LICENSES') (Join-Path $stage 'LICENSES') -Recurse
+# Remove intermediate Mermaid sources from the package; the PNG diagrams stay.
+Get-ChildItem (Join-Path $stage 'docs\diagrams') -Filter '*.mmd' -ErrorAction SilentlyContinue | Remove-Item -Force
 
 Set-Content -Path (Join-Path $stage 'THIRD_PARTY.txt') -Encoding ASCII -Value @'
 Third-party runtime files in this package
@@ -71,3 +79,6 @@ if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path $stage -DestinationPath $zip
 $size = [math]::Round((Get-Item $zip).Length / 1MB, 2)
 Write-Host "Package: $zip ($size MB)"
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+"$hash  $(Split-Path $zip -Leaf)" | Set-Content -Path "$zip.sha256" -Encoding ASCII
+Write-Host "SHA-256: $hash"

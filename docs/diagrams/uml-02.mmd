@@ -1,0 +1,24 @@
+sequenceDiagram
+    participant C as Client Game
+    participant CN as Client NetworkSession
+    participant HN as Host NetworkSession
+    participant H as Host Game + World
+    C->>CN: joinRoom(ip, 5555, code)
+    CN->>HN: TCP connect, Hello(code)
+    HN-->>CN: Welcome(player 2)
+    C->>CN: send Ready
+    CN->>HN: Ready
+    H->>HN: send Start (host presses Enter)
+    HN-->>CN: Start
+    loop every frame
+        C->>CN: Input(commands from keys)
+        CN->>HN: Input
+        HN->>H: poll -> readCommands -> apply to player 2
+        H->>H: world.update()
+        H->>HN: Snapshot(world.writeSnapshot)
+        HN-->>CN: Snapshot
+        CN->>C: poll -> world.readSnapshot
+    end
+    C->>CN: leave()
+    CN->>HN: connection closed
+    HN->>H: otherPlayerConnected = false -> Disconnected screen
