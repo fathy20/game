@@ -18,7 +18,9 @@
 #endif
 #include <ctime>
 #include <filesystem>
+#include <functional>
 #include <iostream>
+#include <set>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -32,8 +34,9 @@ struct WorldTestAccess
     static auto& entities(World& w) { return w.entities; }
     static auto& spawned(World& w) { return w.spawned; }
     static void setLevel(World& w, int l) { w.level = l; }
-    static void setBombs(World& w, int b) { w.bombs = b; }
-    static void setLives(World& w, int n) { w.lives = n; }
+    static void setBombs(World& w, int b) { w.players[0].bombs = b; }
+    static void setLives(World& w, int n) { w.players[0].lives = n; }
+    static void setPlayerLives(World& w, int p, int n) { w.players[p].lives = n; }
     static void setGameOver(World& w, bool v) { w.gameOver = v; }
     static void startLevel(World& w) { w.startLevel(); }
 };
@@ -53,6 +56,10 @@ struct GameTestAccess
     static void playKey(Game& g, Keyboard::Key k) { g.onPlayingKey(k); }
     static void pausedKey(Game& g, Keyboard::Key k) { g.onPausedKey(k); }
     static void update(Game& g) { g.update(); }
+    static MpScreen mpScreen(const Game& g) { return g.mp; }
+    static std::string mpMessage(const Game& g) { return g.mpMessage; }
+    static void multiplayerKey(Game& g, Keyboard::Key k) { g.onMultiplayerKey(k, false); }
+    static void setJoinCode(Game& g, const std::string& code) { g.joinCode = code; }
     static Game::HudText hud(const Game& g) { return g.buildHud(); }
     static int bannerFrames(const Game& g) { return g.bannerFrames; }
 };
@@ -261,7 +268,8 @@ static void test_factory_creates_configured_entities()
 
     auto ship = f.createPlayer();
     CHECK(ship->kind == EntityKind::Player);
-    CHECK(ship->x == W / 2.f && ship->y == H / 2.f);
+    CHECK(ship->x == W / 2.f - 60.f && ship->y == H / 2.f);   // player 1 starts left of centre
+    CHECK(f.createPlayer(1)->x == W / 2.f + 60.f);            // player 2 starts right of centre
     CHECK(ship->R == SHIP_RADIUS);
     CHECK(ship->anim == a.aShip.get());
 
@@ -579,13 +587,16 @@ static void test_game_starts_in_menu_and_navigates()
     CHECK(GameTestAccess::state(g.game) == GameState::Menu);
     CHECK(GameTestAccess::menuIndex(g.game) == 0);
 
+    // Six menu items: Single Player, Multiplayer, How to Play, About, Settings, Exit.
     GameTestAccess::menuKey(g.game, Keyboard::Key::Down);
     CHECK(GameTestAccess::menuIndex(g.game) == 1);
-    GameTestAccess::menuKey(g.game, Keyboard::Key::Down);   // wraps to the top
+    for (int i = 0; i < 5; ++i) GameTestAccess::menuKey(g.game, Keyboard::Key::Down);   // wraps to the top
     CHECK(GameTestAccess::menuIndex(g.game) == 0);
     GameTestAccess::menuKey(g.game, Keyboard::Key::Up);     // wraps to the bottom
-    CHECK(GameTestAccess::menuIndex(g.game) == 1);
+    CHECK(GameTestAccess::menuIndex(g.game) == 5);
     GameTestAccess::menuKey(g.game, Keyboard::Key::Up);
+    CHECK(GameTestAccess::menuIndex(g.game) == 4);
+    for (int i = 0; i < 4; ++i) GameTestAccess::menuKey(g.game, Keyboard::Key::Up);
     CHECK(GameTestAccess::menuIndex(g.game) == 0);
     CHECK(GameTestAccess::state(g.game) == GameState::Menu);
 }
@@ -606,7 +617,7 @@ static void test_game_start_game_from_menu()
 static void test_game_exit_from_menu_closes_window()
 {
     GameFixture g;
-    GameTestAccess::menuKey(g.game, Keyboard::Key::Down);
+    for (int i = 0; i < 5; ++i) GameTestAccess::menuKey(g.game, Keyboard::Key::Down);   // Exit is the 6th item
     GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
     CHECK(!g.window.isOpen());
 }
@@ -1207,6 +1218,332 @@ static void test_hud_lists_active_powerup_and_lives()
     CHECK(GameTestAccess::hud(g.game).picked.find("Shield") != std::string::npos);
 }
 
+// ---------------------------------------------------------------- tests: multiplayer (world, commands, room codes)
+
+static void makeTwoPlayerGame(WorldFixture& f)
+{
+    f.world.setPlayerCount(2);
+    f.world.newGame();
+    clearWorld(f.world);
+}
+
+static void test_mp_players_move_independently()
+{
+    WorldFixture f;
+    makeTwoPlayerGame(f);
+    f.world.getShip(0).thrust = true;     // only player 1 pushes forward
+    f.world.getShip(1).thrust = false;
+    float x0 = f.world.getShip(0).x, x1 = f.world.getShip(1).x;
+    f.world.update();
+    CHECK(f.world.getShip(0).x != x0);
+    CHECK(std::fabs(f.world.getShip(1).x - x1) < 1e-3f);
+    f.world.getShip(0).thrust = false;
+    f.world.getShip(1).thrust = false;
+    f.world.getShip(1).reverse = true;   // player 2 reverses: pushed backward (negative x at angle 0)
+    f.world.getShip(0).dx = 0.f;
+    f.world.update();
+    CHECK(f.world.getShip(1).dx < 0.f);
+    CHECK(std::fabs(f.world.getShip(0).dx) < 1e-3f);
+}
+
+static void test_mp_friendly_fire_is_disabled()
+{
+    WorldFixture f;
+    makeTwoPlayerGame(f);
+    // Player 1's bullet sits on player 2's ship: nothing happens to player 2.
+    auto shot = f.assets.factory->createBullet(f.world.getShip(0));
+    shot->x = f.world.getShip(1).x;
+    shot->y = f.world.getShip(1).y;
+    addEntity(f.world, std::move(shot));
+    f.world.update();
+    CHECK(f.world.getLives(1) == START_LIVES);
+    CHECK(f.rec.count(GameEvent::ShipHit) == 0);
+}
+
+static void test_mp_kill_scores_for_the_shooter()
+{
+    WorldFixture f;
+    makeTwoPlayerGame(f);
+    addEntity(f.world, f.assets.factory->createBigAsteroid(300.f, 300.f));
+    auto shot = f.assets.factory->createBullet(f.world.getShip(1));
+    shot->x = 294.f;
+    shot->y = 300.f;
+    shot->owner = 1;
+    addEntity(f.world, std::move(shot));
+    f.world.update();
+    CHECK(f.world.getScore(1) == POINTS_BIG_ASTEROID);
+    CHECK(f.world.getScore(0) == 0);
+    CHECK(f.world.getTeamScore() == POINTS_BIG_ASTEROID);
+    CHECK(f.board.getScore() == POINTS_BIG_ASTEROID);   // the team scoreboard sees the same kill
+}
+
+static void test_mp_powerup_belongs_to_the_collector()
+{
+    WorldFixture f;
+    makeTwoPlayerGame(f);
+    addEntity(f.world, f.assets.factory->createGift(f.world.getShip(1).x, f.world.getShip(1).y, PowerUpType::Shield));
+    f.world.update();
+    CHECK(f.world.isActive(PowerUpType::Shield, 1));
+    CHECK(!f.world.isActive(PowerUpType::Shield, 0));
+}
+
+static void test_mp_lives_are_separate_and_spectator_mode()
+{
+    WorldFixture f;
+    makeTwoPlayerGame(f);
+    WorldTestAccess::setLives(f.world, 1);          // player 1 has one life left
+    f.world.getShip(0).x = 100.f;
+    f.world.getShip(0).y = 100.f;
+    addEntity(f.world, f.assets.factory->createBigAsteroid(100.f, 100.f));
+    f.world.update();
+    CHECK(f.world.getLives(0) == 0);
+    CHECK(f.world.isSpectator(0));
+    CHECK(f.world.getLives(1) == START_LIVES);       // player 2 untouched
+    CHECK(!f.world.isGameOver());                     // the game goes on for player 2
+    f.world.fireBullet(0);                            // a spectator cannot fire
+    CHECK(WorldTestAccess::spawned(f.world).empty());
+}
+
+static void test_mp_game_over_when_both_players_are_out()
+{
+    WorldFixture f;
+    makeTwoPlayerGame(f);
+    WorldTestAccess::setLives(f.world, 1);
+    f.world.getShip(0).x = 100.f;
+    f.world.getShip(0).y = 100.f;
+    addEntity(f.world, f.assets.factory->createBigAsteroid(100.f, 100.f));
+    f.world.update();
+    CHECK(f.world.isSpectator(0) && !f.world.isGameOver());
+
+    // Player 2 loses the last life too.
+    f.world.getShip(1).x = 500.f;
+    f.world.getShip(1).y = 500.f;
+    WorldTestAccess::setPlayerLives(f.world, 1, 1);
+    addEntity(f.world, f.assets.factory->createBigAsteroid(500.f, 500.f));
+    f.world.update();
+    CHECK(f.world.isGameOver());
+}
+
+static void test_mp_level_progression_is_shared()
+{
+    WorldFixture f;
+    makeTwoPlayerGame(f);
+    clearWorld(f.world);
+    WorldTestAccess::setLevel(f.world, 1);
+    WorldTestAccess::startLevel(f.world);              // level 2 for both
+    CHECK(f.world.getLevel() == 2);
+    clearWorld(f.world);
+    f.world.update();                                  // field empty -> next level for both
+    CHECK(f.world.getLevel() == 3);
+    CHECK(f.world.getBombs(0) == START_BOMBS + 1);
+    CHECK(f.world.getBombs(1) == START_BOMBS + 1);
+}
+
+static void test_mp_mystery_box_once_per_milestone()
+{
+    WorldFixture f;
+    makeTwoPlayerGame(f);
+    clearWorld(f.world);
+    WorldTestAccess::setLevel(f.world, 4);
+    WorldTestAccess::startLevel(f.world);              // level 5: one box, shared
+    int boxes = 0;
+    for (auto& e : WorldTestAccess::entities(f.world))
+        if (e->kind == EntityKind::Gift && static_cast<GiftItem&>(*e).mystery) ++boxes;
+    CHECK(boxes == 1);
+}
+
+static void test_mp_snapshot_round_trip_matches_host()
+{
+    WorldFixture host;
+    makeTwoPlayerGame(host);
+    addEntity(host.world, host.assets.factory->createBigAsteroid(300.f, 300.f));
+    addEntity(host.world, host.assets.factory->createGift(200.f, 200.f, PowerUpType::Laser));
+    host.world.getShip(0).x = 333.f;
+    host.world.getShip(1).y = 444.f;
+    host.world.getShip(1).angle = 77.f;
+    host.world.fireBullet(1);
+    for (int i = 0; i < 3; ++i) host.world.update();
+    sf::Packet packet;
+    host.world.writeSnapshot(packet);
+
+    WorldFixture client;
+    client.world.setPlayerCount(1);
+    CHECK(client.world.readSnapshot(packet));
+    CHECK(client.world.getPlayerCount() == 2);
+    CHECK(client.world.getLevel() == host.world.getLevel());
+    CHECK(client.world.getLives(0) == host.world.getLives(0));
+    CHECK(client.world.getScore(1) == host.world.getScore(1));
+    CHECK(std::fabs(client.world.getShip(0).x - host.world.getShip(0).x) < 1e-3f);
+    CHECK(std::fabs(client.world.getShip(1).angle - host.world.getShip(1).angle) < 1e-3f);
+    CHECK(std::fabs(client.world.getShip(1).y - 444.f) < 1e-3f);
+    CHECK(countAlive(client.world, EntityKind::Asteroid) == countAlive(host.world, EntityKind::Asteroid));
+    CHECK(countAlive(client.world, EntityKind::Bullet) == countAlive(host.world, EntityKind::Bullet));
+    CHECK(countAlive(client.world, EntityKind::Gift) == countAlive(host.world, EntityKind::Gift));
+}
+
+static void test_mp_command_round_trip_and_apply()
+{
+    WorldFixture f;
+    makeTwoPlayerGame(f);
+    std::vector<std::unique_ptr<PlayerCommand>> cmds;
+    cmds.push_back(std::make_unique<RotateCommand>(1));
+    cmds.push_back(std::make_unique<ThrustCommand>(true));
+    cmds.push_back(std::make_unique<FireCommand>(false));
+    sf::Packet packet;
+    writeCommands(packet, cmds);
+
+    std::vector<std::unique_ptr<PlayerCommand>> back;
+    CHECK(readCommands(packet, back));
+    CHECK(back.size() == 3);
+    float angle = f.world.getShip(1).angle;
+    for (auto& c : back) c->apply(f.world, 1);
+    CHECK(std::fabs(f.world.getShip(1).angle - (angle + 3.f)) < 1e-3f);
+    CHECK(f.world.getShip(1).thrust);
+    CHECK(!f.world.getShip(0).thrust);
+    CHECK(WorldTestAccess::spawned(f.world).size() == 1);
+}
+
+static void test_mp_rejects_oversized_command_packet()
+{
+    sf::Packet packet;
+    packet << static_cast<std::uint32_t>(1000);   // claims 1000 commands
+    std::vector<std::unique_ptr<PlayerCommand>> out;
+    CHECK(!readCommands(packet, out));
+}
+
+static void test_mp_room_codes()
+{
+    std::string code = net::makeRoomCode();
+    CHECK(code.size() == 6);
+    CHECK(net::isValidRoomCode(code));
+    CHECK(!net::isValidRoomCode("ABC"));
+    CHECK(!net::isValidRoomCode("ABC0EF"));   // 0 is excluded
+    CHECK(!net::isValidRoomCode("ABCIEF"));   // I is excluded
+    std::set<std::string> seen;
+    for (int i = 0; i < 300; ++i) seen.insert(net::makeRoomCode());
+    CHECK(seen.size() > 295);                 // codes are random, almost never repeat
+}
+
+static void test_mp_menu_open_and_back()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Down);     // Multiplayer Co-op
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    CHECK(GameTestAccess::state(g.game) == GameState::Multiplayer);
+    CHECK(GameTestAccess::mpScreen(g.game) == MpScreen::Menu);
+    GameTestAccess::multiplayerKey(g.game, Keyboard::Key::Escape);
+    CHECK(GameTestAccess::state(g.game) == GameState::Menu);
+}
+
+static void test_mp_join_rejects_bad_codes()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Down);
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    GameTestAccess::multiplayerKey(g.game, Keyboard::Key::Down);   // Join Room
+    GameTestAccess::multiplayerKey(g.game, Keyboard::Key::Enter);
+    CHECK(GameTestAccess::mpScreen(g.game) == MpScreen::JoinForm);
+    GameTestAccess::setJoinCode(g.game, "ABC");                     // too short
+    GameTestAccess::multiplayerKey(g.game, Keyboard::Key::Enter);
+    CHECK(GameTestAccess::mpScreen(g.game) == MpScreen::JoinForm);  // stays on the form
+    CHECK(!GameTestAccess::mpMessage(g.game).empty());
+}
+
+// Real sockets on 127.0.0.1. Two sessions in one process stand in for two computers.
+static bool waitFor(const std::function<bool()>& condition, int milliseconds)
+{
+    sf::Clock clock;
+    while (clock.getElapsedTime().asMilliseconds() < milliseconds)
+    {
+        if (condition()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return condition();
+}
+
+static void test_net_host_and_client_connect_and_exchange()
+{
+    NetworkSession host, client;
+    CHECK(host.hostRoom(5601));
+    CHECK(host.link() == NetworkSession::Link::Listening);
+    CHECK(client.joinRoom("127.0.0.1", 5601, host.roomCode()));
+    CHECK(waitFor([&] { return client.link() == NetworkSession::Link::Connected; }, 5000));
+    CHECK(waitFor([&] { return host.otherPlayerConnected(); }, 5000));
+    CHECK(client.playerIndex() == 1);
+    CHECK(host.playerIndex() == 0);
+
+    sf::Packet hello;
+    hello << std::string("from client");
+    client.send(hello);
+    sf::Packet got;
+    CHECK(waitFor([&] { return host.poll(got); }, 3000));
+    std::string text;
+    got >> text;
+    CHECK(text == "from client");
+
+    sf::Packet reply;
+    reply << std::string("from host");
+    host.send(reply);
+    sf::Packet back;
+    CHECK(waitFor([&] { return client.poll(back); }, 3000));
+    back >> text;
+    CHECK(text == "from host");
+}
+
+static void test_net_wrong_code_is_refused()
+{
+    NetworkSession host, client;
+    CHECK(host.hostRoom(5602));
+    std::string wrong = host.roomCode() == "AAAAAA" ? "BBBBBB" : "AAAAAA";
+    CHECK(client.joinRoom("127.0.0.1", 5602, wrong));
+    CHECK(waitFor([&] { return client.link() == NetworkSession::Link::Disconnected; }, 5000));
+    CHECK(client.lastError().find("Wrong room code") != std::string::npos);
+    CHECK(!host.otherPlayerConnected());
+}
+
+static void test_net_full_room_refuses_a_third_player()
+{
+    NetworkSession host, second, third;
+    CHECK(host.hostRoom(5603));
+    CHECK(second.joinRoom("127.0.0.1", 5603, host.roomCode()));
+    CHECK(waitFor([&] { return host.otherPlayerConnected(); }, 5000));
+    CHECK(third.joinRoom("127.0.0.1", 5603, host.roomCode()));
+    CHECK(waitFor([&] { return third.link() == NetworkSession::Link::Disconnected; }, 5000));
+    CHECK(third.lastError().find("full") != std::string::npos);
+    CHECK(host.otherPlayerConnected());   // the first player is still there
+}
+
+static void test_net_invalid_address_and_code_fail_fast()
+{
+    NetworkSession client;
+    CHECK(!client.joinRoom("127.0.0.1", 5604, "ABC"));     // bad code format
+    CHECK(!client.lastError().empty());
+    NetworkSession bad;
+    CHECK(!bad.joinRoom("not an address!!", 5604, "ABCDEF"));
+}
+
+static void test_net_disconnect_is_seen_by_host()
+{
+    NetworkSession host, client;
+    CHECK(host.hostRoom(5605));
+    CHECK(client.joinRoom("127.0.0.1", 5605, host.roomCode()));
+    CHECK(waitFor([&] { return host.otherPlayerConnected(); }, 5000));
+    client.leave();
+    CHECK(waitFor([&] { return !host.otherPlayerConnected(); }, 5000));
+    CHECK(host.link() == NetworkSession::Link::Listening);   // the room stays open for a rejoin
+}
+
+static void test_net_latency_is_measured()
+{
+    NetworkSession host, client;
+    CHECK(host.hostRoom(5606));
+    CHECK(client.joinRoom("127.0.0.1", 5606, host.roomCode()));
+    CHECK(waitFor([&] { return client.link() == NetworkSession::Link::Connected; }, 5000));
+    std::this_thread::sleep_for(std::chrono::milliseconds(1300));   // one ping interval
+    CHECK(client.latencyMs() >= 0);
+    CHECK(client.link() == NetworkSession::Link::Connected);
+}
+
 // ---------------------------------------------------------------- runner
 
 struct TestCase
@@ -1298,6 +1635,26 @@ int main()
         { "Mystery Box: spawns every five levels", test_mystery_box_spawns_every_five_levels },
         { "Mystery Box: reveals a random power-up", test_mystery_box_reveals_a_random_powerup },
         { "HUD: lives and active power-up", test_hud_lists_active_powerup_and_lives },
+        { "MP: players move independently", test_mp_players_move_independently },
+        { "MP: friendly fire is disabled", test_mp_friendly_fire_is_disabled },
+        { "MP: kills score for the shooter", test_mp_kill_scores_for_the_shooter },
+        { "MP: power-up belongs to the collector", test_mp_powerup_belongs_to_the_collector },
+        { "MP: separate lives, spectator mode", test_mp_lives_are_separate_and_spectator_mode },
+        { "MP: game over when both are out", test_mp_game_over_when_both_players_are_out },
+        { "MP: level progression is shared", test_mp_level_progression_is_shared },
+        { "MP: Mystery Box once per milestone", test_mp_mystery_box_once_per_milestone },
+        { "MP: snapshot round trip matches host", test_mp_snapshot_round_trip_matches_host },
+        { "MP: command round trip and apply", test_mp_command_round_trip_and_apply },
+        { "MP: oversized input packet rejected", test_mp_rejects_oversized_command_packet },
+        { "MP: room codes are valid and random", test_mp_room_codes },
+        { "MP: menu opens and goes back", test_mp_menu_open_and_back },
+        { "MP: join form rejects a bad code", test_mp_join_rejects_bad_codes },
+        { "Net: host and client connect and exchange", test_net_host_and_client_connect_and_exchange },
+        { "Net: wrong room code is refused", test_net_wrong_code_is_refused },
+        { "Net: full room refuses a third player", test_net_full_room_refuses_a_third_player },
+        { "Net: bad address or code fails fast", test_net_invalid_address_and_code_fail_fast },
+        { "Net: host sees a player leave", test_net_disconnect_is_seen_by_host },
+        { "Net: latency is measured by ping", test_net_latency_is_measured },
         { "Stress: random play, invariants every frame", test_stress_world_random_play },
         { "Stress: 200 start/pause/menu restarts", test_stress_game_restarts },
     };

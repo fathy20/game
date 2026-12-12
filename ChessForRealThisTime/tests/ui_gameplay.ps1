@@ -205,7 +205,7 @@ try {
     Start-Sleep -Milliseconds 300
     Press 'M' 0
     Start-Sleep -Milliseconds 300
-    Press 'DOWN' 0
+    for ($d = 0; $d -lt 5; $d++) { Press 'DOWN' 0 }   # Exit is the 6th menu item
     Press 'ENTER' 0
     Start-Sleep -Milliseconds 1200
     $proc.Refresh()

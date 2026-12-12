@@ -152,6 +152,7 @@ if exist "$(SolutionDir)sfml-bin\*.dll" (xcopy /Y /Q "$(SolutionDir)sfml-bin\*.d
   <ItemGroup>
     <ClCompile Include="ChessForRealThisTime.cpp" />
     <ClCompile Include="Game.cpp" />
+    <ClCompile Include="Network.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
