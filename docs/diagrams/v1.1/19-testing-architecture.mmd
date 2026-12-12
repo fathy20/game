@@ -1,0 +1,7 @@
+flowchart TB
+  L[Logic tests - GameTests.cpp 78 cases] --> R[run_tests.ps1]
+  U1[Smoke - ui_smoke.ps1] --> S[Real game window]
+  U2[Gameplay - ui_gameplay.ps1 with OCR] --> S
+  U3[Two-instance - ui_multiplayer.ps1] --> S
+  S --> RES[Results reported PASS FAIL NOT TESTED]
+  R --> RES

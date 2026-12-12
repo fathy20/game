@@ -1,0 +1,20 @@
+classDiagram
+  class PlayerCommand {
+    <<abstract>>
+    +kind() Kind
+    +argument() int32
+    +apply(World&, int player)
+    +write(Packet&)
+    +read(Packet&)$ unique_ptr
+  }
+  class RotateCommand
+  class ThrustCommand
+  class ReverseCommand
+  class FireCommand
+  class HoldFireCommand
+  PlayerCommand <|-- RotateCommand
+  PlayerCommand <|-- ThrustCommand
+  PlayerCommand <|-- ReverseCommand
+  PlayerCommand <|-- FireCommand
+  PlayerCommand <|-- HoldFireCommand
+  PlayerCommand ..> World : applies to

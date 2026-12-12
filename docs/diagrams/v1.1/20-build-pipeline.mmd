@@ -1,0 +1,12 @@
+flowchart LR
+  SRC[Source and assets] --> RC[app.rc and AssetTable.h resources]
+  SRC --> MS[MSBuild Release x64]
+  RC --> MS
+  MS --> EXE[Asteroids.exe]
+  EXE --> PK[package_standalone.ps1]
+  PK --> ZIP[Asteroids-Portable.zip]
+  PK --> IX[IExpress builds Asteroids-Setup.exe]
+  EXE --> SHA[SHA-256 checksum files]
+  ZIP --> SHA
+  IX --> SHA
+  SHA --> GH[GitHub Release]

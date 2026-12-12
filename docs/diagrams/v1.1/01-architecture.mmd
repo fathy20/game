@@ -1,0 +1,13 @@
+flowchart TB
+  P[Player keyboard and mouse] --> G[Game - input, menus, HUD, rendering]
+  G -->|owns| W[World - rules, levels, lives, power-ups]
+  G -->|uses| WS[WeaponStrategy]
+  G -->|single-player and host| NS[NetworkSession - Facade]
+  WS -->|fire| W
+  W -->|creates via| F[EntityFactory - Factory]
+  W -->|notifies| O[GameSubject - Observer]
+  O --> SB[ScoreBoard]
+  O --> SE[SoundEffectsObserver]
+  SE --> SM[SoundManager - Singleton]
+  NS <-->|TCP packets| NET[(LAN peer)]
+  NS -->|commands and snapshots| W

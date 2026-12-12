@@ -1,0 +1,21 @@
+sequenceDiagram
+  participant C as Client
+  participant HN as Host NetworkSession
+  participant H as Host Game
+  C->>HN: TCP connect and Hello(room code)
+  alt code correct and room has space
+    HN-->>C: Welcome(player 2)
+  else wrong code
+    HN-->>C: Reject: wrong room code
+  else room full
+    HN-->>C: Reject: room is full
+  end
+  C->>HN: Ready
+  H->>HN: Start round
+  HN-->>C: Start
+  loop each frame
+    C->>HN: Input commands
+    H->>H: world.update
+    H->>HN: Snapshot
+    HN-->>C: Snapshot
+  end

@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant W as World
+  participant GI as GiftItem
+  participant P as PlayerState
+  participant O as GameSubject
+  W->>GI: isCollide(ship, gift)
+  W->>W: applyPowerUp(type, player)
+  W->>P: set timer or lives or bombs
+  W->>O: notifyObservers(GiftCollected, type)

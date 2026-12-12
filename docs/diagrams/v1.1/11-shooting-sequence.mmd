@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant K as Keyboard
+  participant G as Game
+  participant S as WeaponStrategy
+  participant W as World
+  participant O as GameSubject
+  participant SE as SoundEffectsObserver
+  K->>G: Space pressed
+  G->>S: activeWeapon()->fire(world)
+  S->>W: fireBullet(0)
+  W->>O: notifyObservers(BulletFired)
+  O->>SE: onGameEvent
+  SE->>SE: play "shoot"

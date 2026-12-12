@@ -1,0 +1,12 @@
+flowchart LR
+  subgraph Host PC
+    HG[Game host] --> HW[World authoritative]
+    HG --> HN[NetworkSession host]
+  end
+  subgraph Client PC
+    CG[Game client] --> CN[NetworkSession client]
+    CG -.draws snapshot.-> CS[(local copy)]
+  end
+  CN -->|Input commands| HN
+  HN -->|Snapshot every frame| CN
+  HN --> HW

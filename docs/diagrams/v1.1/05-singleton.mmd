@@ -1,0 +1,15 @@
+classDiagram
+  class SoundManager {
+    -map buffers
+    -vector playing
+    +instance()$ SoundManager&
+    +load(name, path) bool
+    +play(name)
+    +has(name) bool
+    +playingVoices() int
+    +enabled$ bool
+  }
+  class SoundEffectsObserver {
+    +onGameEvent(event, value)
+  }
+  SoundEffectsObserver ..> SoundManager : uses instance()

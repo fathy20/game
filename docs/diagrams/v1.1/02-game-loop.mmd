@@ -1,0 +1,13 @@
+flowchart TD
+  A[Start: main sets working folder and creates window] --> B[Read window events]
+  B --> C{Current state}
+  C -->|Menu| M[Handle menu keys]
+  C -->|Playing| U[Read held keys, update World]
+  U --> X{Game over?}
+  X -->|yes| GO[GameOver screen]
+  X -->|no| D[Draw world and HUD]
+  C -->|Paused| D
+  M --> D
+  GO --> D
+  D --> E[Display frame at 60 FPS]
+  E --> B

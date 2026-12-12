@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ASTEROIDS — Software Design Patterns Final Project Report</title>
+<style>
+  :root {
+    --navy: #070D1B; --midnight: #101C30; --cyan: #00D9FF; --orange: #FF8A35;
+    --gold: #FFC857; --white: #FFFFFF; --gray: #94A3B8; --ink: #1B2435; --line: #D9E1EC;
+  }
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm;
+    @bottom-center { content: "ASTEROIDS - Software Design Patterns - page " counter(page); font: 8.5pt "Segoe UI", Arial, sans-serif; color: var(--gray); } }
+  @page cover { margin: 0; @bottom-center { content: none; } }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); font-size: 10.2pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 22pt; color: var(--navy); margin: 0 0 6px; border-bottom: 3px solid var(--cyan); padding-bottom: 6px; page-break-after: avoid; }
+  h2 { font-size: 14pt; color: var(--midnight); margin: 18px 0 6px; border-left: 5px solid var(--orange); padding-left: 8px; page-break-after: avoid; }
+  h3 { font-size: 11pt; color: var(--midnight); margin: 12px 0 4px; page-break-after: avoid; }
+  p { margin: 6px 0; text-align: left; }
+  .chapter { page-break-before: always; }
+  .lead { font-size: 11.5pt; color: #33405A; }
+  code, pre { font-family: Consolas, "Courier New", monospace; }
+  code { background: #EEF3F9; padding: 0 3px; border-radius: 3px; font-size: 9pt; }
+  pre { background: #0B1424; color: #E6F6FF; padding: 9px 11px; border-radius: 6px; font-size: 8.3pt; line-height: 1.35; white-space: pre-wrap; border-left: 4px solid var(--cyan); page-break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9pt; page-break-inside: auto; }
+  th { background: var(--midnight); color: var(--white); text-align: left; padding: 5px 7px; }
+  td { border-bottom: 1px solid var(--line); padding: 4px 7px; vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  .figure { text-align: center; margin: 10px 0 14px; page-break-inside: avoid; }
+  .figure img { max-width: 100%; max-height: 225mm; border: 1px solid var(--line); border-radius: 6px; }
+  .figure .cap { font-size: 8.8pt; color: #4A5568; margin-top: 4px; text-align: left; }
+  .figure .cap b { color: var(--midnight); }
+  .shot img { max-height: 150mm; }
+  .callout { background: #EAF9FD; border-left: 4px solid var(--cyan); padding: 7px 10px; margin: 8px 0; border-radius: 4px; }
+  .warn { background: #FFF4E8; border-left: 4px solid var(--orange); padding: 7px 10px; margin: 8px 0; border-radius: 4px; }
+  .gold { background: #FFF9E6; border-left: 4px solid var(--gold); padding: 7px 10px; margin: 8px 0; border-radius: 4px; }
+  .pill { display: inline-block; font-size: 8pt; padding: 1px 7px; border-radius: 9px; color: #fff; font-weight: 600; }
+  .pass { background: #1E8E5A; } .fail { background: #C2410C; } .nt { background: #64748B; } .blocked { background: #7C3AED; }
+  .two { display: flex; gap: 10px; }
+  .two > div { flex: 1; }
+  .toc a { color: var(--midnight); text-decoration: none; }
+  .toc li { margin: 3px 0; }
+  .tag-cyan { color: var(--cyan); font-weight: 700; } .tag-orange { color: var(--orange); font-weight: 700; }
+  /* cover */
+  .cover { height: 297mm; width: 210mm; background: radial-gradient(ellipse at 70% 20%, #16345A 0%, #070D1B 60%); color: var(--white); padding: 22mm 20mm; position: relative; overflow: hidden; page: cover; }
+  .cover .kicker { color: var(--cyan); letter-spacing: 3px; font-size: 9pt; text-transform: uppercase; }
+  .cover h1 { color: var(--white); font-size: 40pt; border: none; margin: 14mm 0 2mm; letter-spacing: 3px; }
+  .cover .sub { font-size: 14pt; color: var(--gold); margin-bottom: 14mm; }
+  .cover .bg { position: absolute; right: -28mm; top: 118mm; width: 200mm; opacity: .28; z-index: 0; border-radius: 10px; }
+  .cover .kicker, .cover h1, .cover .sub, .cover table { position: relative; z-index: 1; }
+  .cover table { color: var(--white); background: rgba(7,13,27,.6); }
+  .cover th { background: rgba(0,217,255,.18); color: var(--cyan); }
+  .cover td { border-bottom: 1px solid rgba(148,163,184,.3); }
+  .cover .meta { position: absolute; bottom: 20mm; left: 20mm; right: 20mm; font-size: 9pt; color: var(--gray); }
+  .cover .meta b { color: var(--orange); }
+  .divider { height: 3px; background: linear-gradient(90deg, var(--cyan), var(--orange), var(--gold)); margin: 10px 0 16px; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<section class="cover">
+  <img class="bg" src="../screenshots/standalone/02-single-player-hud.png" alt="">
+  <div class="kicker">Egyptian Chinese University · Computer Engineering · SET412</div>
+  <h1>ASTEROIDS</h1>
+  <div class="sub">A Multiplayer Space Arcade Game Built with Software Design Patterns</div>
+  <table>
+    <tr><th>Student name</th><th>Student ID</th></tr>
+    <tr><td>Fathy Ahmed</td><td>192200211</td></tr>
+    <tr><td>Abdullah Reda</td><td>192200212</td></tr>
+    <tr><td>Ahmed Ragab</td><td>192200247</td></tr>
+    <tr><td>Mohamed Mohsen</td><td>192200233</td></tr>
+  </table>
+  <div class="meta">
+    <b>Course:</b> SET412 — Software Design Patterns &nbsp;·&nbsp; <b>Instructor:</b> Dr. Marwa Ahmed &nbsp;·&nbsp; <b>Teaching Assistant:</b> Eng. Rahma Ali<br>
+    <b>Repository:</b> github.com/fathy20/game &nbsp;·&nbsp; <b>Release:</b> v1.0.0 (existing) and v1.1.0 (see Chapter 8 for status)<br>
+    Version of this report: build of commit 3f79873 on branch main
+  </div>
+</section>
+
+<!-- ============ CONTENTS ============ -->
+<section class="chapter">
+  <h1>Contents</h1>
+  <ol class="toc">
+    <li><a href="#ch1">1. Project introduction</a></li>
+    <li><a href="#ch2">2. Game overview</a></li>
+    <li><a href="#ch3">3. Power-ups and the Golden Mystery Box</a></li>
+    <li><a href="#ch4">4. Software architecture</a></li>
+    <li><a href="#ch5">5. Design patterns (Singleton, Factory, Strategy, Observer, Command, Facade)</a></li>
+    <li><a href="#ch6">6. Multiplayer</a></li>
+    <li><a href="#ch7">7. Testing and quality assurance</a></li>
+    <li><a href="#ch8">8. Standalone application and deployment</a></li>
+    <li><a href="#ch9">9. User manual</a></li>
+    <li><a href="#ch10">10. Conclusion, limitations and future work</a></li>
+    <li><a href="#ch11">11. Discussion and viva preparation</a></li>
+    <li><a href="#app">Appendix A. Diagram index · B. Source map · C. Licenses and disclosures</a></li>
+  </ol>
+  <div class="callout"><b>How to read this report.</b> Screenshots are real captures from the running game (Release build of <code>Asteroids.exe</code>). Diagrams are generated from Mermaid sources in <code>docs/diagrams/v1.1/</code>. Test results are marked <span class="pill pass">PASSED</span> <span class="pill fail">FAILED</span> <span class="pill nt">NOT TESTED</span> <span class="pill blocked">BLOCKED</span>. Nothing is marked passed unless a test ran.</div>
+</section>
+
+<!-- ============ CH 1 ============ -->
+<section class="chapter" id="ch1">
+  <h1>1. Project introduction</h1>
+  <p class="lead">ASTEROIDS is a space arcade game written in C++17 with SFML 3.0.2. It was built to show object-oriented design and six software design patterns in working code. The game runs alone or as a two-player cooperative game over a local network.</p>
+
+  <h2>1.1 Executive summary</h2>
+  <p>The project delivers a complete single-player game with ten power-ups, a golden Mystery Box every fifth level, lives, levels, game over and restart. A two-player co-op mode runs over TCP on a local network. A standalone Windows x64 build, a portable ZIP and a per-user installer are produced from the same source.</p>
+
+  <h2>1.2 Problem statement</h2>
+  <p>A game grows quickly: rules, input, rendering, audio and networking change at different rates. Without clear boundaries, a score change touches the physics code, a new weapon touches the input code, and a network change touches the rules. The course asks for a design that keeps those concerns apart and proves it in running code.</p>
+
+  <h2>1.3 Proposed solution</h2>
+  <p>The game is split into a rules core (<code>World</code>), a presentation layer (<code>Game</code>), and small components linked by six patterns. Each pattern appears in the source with real classes and methods, and each is covered by automated tests.</p>
+
+  <h2>1.4 Objectives</h2>
+  <ul>
+    <li>Build a playable arcade game with clear rules, menus and HUD.</li>
+    <li>Implement Singleton, Factory, Strategy, Observer, Command and Facade where they solve a real problem.</li>
+    <li>Add a two-player co-op mode that stays stable on a local network.</li>
+    <li>Test the rules, the patterns and the networking automatically, and report results honestly.</li>
+    <li>Deliver a standalone Windows application and a documented release.</li>
+  </ul>
+
+  <h2>1.5 Scope</h2>
+  <p><b>In scope:</b> single-player and LAN co-op, the power-up system, the Mystery Box, the standalone build, the installer and the documentation. <b>Out of scope:</b> internet multiplayer (no relay server is deployed), Windows 10 testing (not available here), generated artwork, and a project website.</p>
+
+  <h2>1.6 Functional requirements</h2>
+  <table>
+    <tr><th>ID</th><th>Requirement</th><th>Status</th></tr>
+    <tr><td>FR1</td><td>Main menu: Single Player, Multiplayer Co-op, How to Play, About Project, Settings, Exit</td><td><span class="pill pass">IMPLEMENTED</span></td></tr>
+    <tr><td>FR2</td><td>Turn left and right, forward thrust, reverse thrust</td><td><span class="pill pass">IMPLEMENTED</span></td></tr>
+    <tr><td>FR3</td><td>Blaster shots, Bomb that clears the screen, Laser that cuts a line</td><td><span class="pill pass">IMPLEMENTED</span></td></tr>
+    <tr><td>FR4</td><td>Score: 20 for a large asteroid, 50 for a small one</td><td><span class="pill pass">IMPLEMENTED</span></td></tr>
+    <tr><td>FR5</td><td>Lives (start 3, maximum 5), game over, restart</td><td><span class="pill pass">IMPLEMENTED</span></td></tr>
+    <tr><td>FR6</td><td>Levels of increasing difficulty</td><td><span class="pill pass">IMPLEMENTED</span></td></tr>
+    <tr><td>FR7</td><td>Ten timed and instant power-ups</td><td><span class="pill pass">IMPLEMENTED</span></td></tr>
+    <tr><td>FR8</td><td>Golden Mystery Box on levels 5, 10, 15, …</td><td><span class="pill pass">IMPLEMENTED</span></td></tr>
+    <tr><td>FR9</td><td>Pause and resume</td><td><span class="pill pass">IMPLEMENTED</span></td></tr>
+    <tr><td>FR10</td><td>Sound effects for shots, hits, crashes, bombs, level-ups and power-ups</td><td><span class="pill pass">IMPLEMENTED</span> audible output not verified</td></tr>
+    <tr><td>FR11</td><td>Two-player co-op: shared world, separate lives, bombs, score and power-ups</td><td><span class="pill pass">IMPLEMENTED</span> LAN only</td></tr>
+    <tr><td>FR12</td><td>Lobby: create room, join with code, ready, start</td><td><span class="pill pass">IMPLEMENTED</span> LAN only</td></tr>
+    <tr><td>FR13</td><td>Internet play through a relay server</td><td><span class="pill nt">NOT IMPLEMENTED</span></td></tr>
+  </table>
+
+  <h2>1.7 Non-functional requirements</h2>
+  <ul>
+    <li><b>Responsiveness:</b> sockets run on a worker thread; the game thread never waits for the network.</li>
+    <li><b>Stability:</b> 78 logic tests, stress runs and a debug CRT leak check.</li>
+    <li><b>Portability:</b> one 9.9 MB standalone exe with embedded assets; runtime DLLs shipped beside it.</li>
+    <li><b>Maintainability:</b> rules, presentation, creation, behaviour, events, input and networking are in separate classes.</li>
+    <li><b>Integrity:</b> SHA-256 checksum for each released file.</li>
+  </ul>
+
+  <h2>1.8 Technical challenges</h2>
+  <ul>
+    <li>Keeping two computers in the same game state with only a host that simulates (Chapter 6).</li>
+    <li>Preventing duplicate rewards: only the host applies collisions, scoring and power-ups.</li>
+    <li>Linking SFML statically while keeping the C runtime as a separate DLL (Chapter 8).</li>
+    <li>Testing a windowed game automatically, including OCR of the HUD (Chapter 7).</li>
+  </ul>
+</section>
+
+<!-- ============ CH 2 ============ -->
+<section class="chapter" id="ch2">
+  <h1>2. Game overview</h1>
+  <p class="lead">The player controls a spaceship in a field of asteroids. Each level clears the field. Destroyed asteroids drop power-ups, and every fifth level starts with a golden Mystery Box.</p>
+
+  <div class="figure shot">
+    <img src="../screenshots/standalone/01-main-menu.png" alt="Main menu">
+    <div class="cap"><b>Figure 2.1 — Main menu (genuine capture, standalone exe).</b> Six items: Single Player, Multiplayer Co-op, How to Play, About Project, Settings, Exit.</div>
+  </div>
+
+  <h2>2.1 Gameplay objectives</h2>
+  <p>Destroy every asteroid on the field to finish a level. Score points, keep your lives, and use bombs and power-ups to survive harder levels. A life is lost when the ship touches an asteroid.</p>
+
+  <h2>2.2 Single-player mode</h2>
+  <div class="figure shot">
+    <img src="../screenshots/standalone/02-single-player-hud.png" alt="Single-player gameplay">
+    <div class="cap"><b>Figure 2.2 — Single-player gameplay.</b> Top left: score, level, bombs and lives. Bottom left: the current weapon. The orange-yellow burst is a real explosion after a hit (score 20).</div>
+  </div>
+
+  <h2>2.3 Co-operative multiplayer</h2>
+  <p>Two players share one world. Player 1 has a cyan ship, player 2 an orange one. Each player has their own lives, bombs, score and power-ups. Friendly fire is disabled: bullets only hit asteroids. Chapter 6 explains the networking.</p>
+
+  <h2>2.4 Controls</h2>
+  <table>
+    <tr><th>Key</th><th>Action</th></tr>
+    <tr><td>Left / Right</td><td>Turn the ship</td></tr>
+    <tr><td>Up</td><td>Forward thrust</td></tr>
+    <tr><td>Down</td><td>Reverse thrust</td></tr>
+    <tr><td>Space</td><td>Fire the current weapon; hold it with Rapid Fire</td></tr>
+    <tr><td>1 / 2</td><td>Blaster / Bomb</td></tr>
+    <tr><td>Esc</td><td>Pause (in multiplayer the host pauses; the client's Esc leaves the match)</td></tr>
+    <tr><td>M (paused)</td><td>Main menu</td></tr>
+    <tr><td>Enter / Esc</td><td>Menus, lobby, game over</td></tr>
+  </table>
+
+  <h2>2.5 Movement physics</h2>
+  <p>Thrust adds 0.2 units per frame in the facing direction; reverse thrust subtracts 0.12. Without thrust, velocity decays by a factor of 0.99 per frame. Speed is capped at 15 units per frame (22 with Speed Boost). The ship turns three degrees per frame while a turn key is held.</p>
+
+  <h2>2.6 Asteroids and collisions</h2>
+  <p>Large asteroids have a radius of 25 and small ones 15. Collision is a circle test: two objects collide when the distance between centres is less than the sum of their radii. Asteroids wrap at the screen edges. Each level starts with <code>min(3 + 2 × level, 20)</code> large asteroids placed at least 200 units from every ship.</p>
+
+  <h2>2.7 Shooting and weapons</h2>
+  <p>The Blaster fires a bullet at six units per frame that expires when it leaves the screen. The Bomb (key 2, then Space) destroys every asteroid on screen; a player with no bombs gets the message "No bombs left!". The Laser (a power-up) is an instant beam that destroys asteroids on its line.</p>
+
+  <h2>2.8 Scoring, lives, levels, game over</h2>
+  <table>
+    <tr><th>Item</th><th>Rule</th></tr>
+    <tr><td>Points</td><td>Large asteroid 20, small asteroid 50; doubled while Double Score is active</td></tr>
+    <tr><td>Lives</td><td>Start with 3, maximum 5; each asteroid hit costs one life</td></tr>
+    <tr><td>Bombs</td><td>Start with 1, maximum 5; each cleared level adds one</td></tr>
+    <tr><td>Levels</td><td>A level ends when no asteroid is left; the next level has more asteroids</td></tr>
+    <tr><td>Game over</td><td>Single-player: when the last life is lost. Co-op: when both players are out of lives</td></tr>
+    <tr><td>Restart</td><td>Enter from the game-over screen (single-player: menu; host: new round for both players)</td></tr>
+  </table>
+  <div class="figure shot">
+    <img src="../screenshots/standalone/03-pause.png" alt="Pause menu">
+    <div class="cap"><b>Figure 2.3 — Pause menu.</b> Esc resumes; M returns to the main menu. The world is frozen while paused (verified by an automated test).</div>
+  </div>
+  <div class="figure shot">
+    <img src="../screenshots/standalone/04-how-to-play.png" alt="How to Play">
+    <div class="cap"><b>Figure 2.4 — How to Play screen</b> (in game, from the main menu).</div>
+  </div>
+  <div class="figure shot">
+    <img src="../screenshots/standalone/05-about.png" alt="About Project">
+    <div class="cap"><b>Figure 2.5 — About Project screen</b> with the four team members and the six design patterns.</div>
+  </div>
+</section>
+
+<!-- ============ CH 3 ============ -->
+<section class="chapter" id="ch3">
+  <h1>3. Power-ups and the Golden Mystery Box</h1>
+  <p class="lead">Ten power-ups drop from destroyed asteroids. They are defined in <code>ChessForRealThisTime/PowerUps.h</code> and applied in <code>World::applyPowerUp</code>. Each one belongs to the player who collects it.</p>
+
+  <h2>3.1 Power-up catalog</h2>
+  <table>
+    <tr><th>#</th><th>Power-up</th><th>Effect</th><th>Duration</th><th>Unlock level</th><th>Colour / icon shape</th></tr>
+    <tr><td>1</td><td>Extra Life</td><td>+1 life, maximum 5</td><td>instant</td><td>3</td><td>red, circle</td></tr>
+    <tr><td>2</td><td>Shield</td><td>Ship cannot lose lives</td><td>10 s</td><td>1</td><td>cyan, circle</td></tr>
+    <tr><td>3</td><td>Double Shot</td><td>Two bullets side by side</td><td>15 s</td><td>2</td><td>yellow, triangle</td></tr>
+    <tr><td>4</td><td>Triple Shot</td><td>Three bullets in a 12-degree fan</td><td>10 s</td><td>3</td><td>orange, square</td></tr>
+    <tr><td>5</td><td>Rapid Fire</td><td>Holding Space repeats shots every 6 frames</td><td>10 s</td><td>2</td><td>white, diamond</td></tr>
+    <tr><td>6</td><td>Extra Bomb</td><td>+1 bomb, maximum 5</td><td>instant</td><td>1</td><td>green, triangle</td></tr>
+    <tr><td>7</td><td>Double Score</td><td>Points doubled</td><td>15 s</td><td>1</td><td>gold, square</td></tr>
+    <tr><td>8</td><td>Slow Motion</td><td>Asteroids move at half speed (for everyone)</td><td>6 s</td><td>2</td><td>purple, diamond</td></tr>
+    <tr><td>9</td><td>Speed Boost</td><td>Speed cap rises from 15 to 22</td><td>10 s</td><td>3</td><td>blue, triangle</td></tr>
+    <tr><td>10</td><td>Laser</td><td>Instant beam through every asteroid on its line</td><td>8 s</td><td>4</td><td>magenta, square</td></tr>
+  </table>
+
+  <h2>3.2 Drop and collection rules</h2>
+  <ul>
+    <li>A destroyed asteroid drops a power-up with probability <code>10 + 2 × level</code> percent, capped at 30 percent.</li>
+    <li>A drop is only possible after a minimum gap of 2 seconds since the previous drop, and at most three power-ups are on screen at once.</li>
+    <li>From level 3, a random power-up may also fall from the top of the screen every few seconds.</li>
+    <li>Only types whose unlock level has been reached can drop.</li>
+    <li>An uncollected power-up disappears after 12 seconds. It blinks during its last 3 seconds.</li>
+    <li>Collection is a circle test between the ship and the item. The ship that touches it takes it.</li>
+  </ul>
+
+  <h2>3.3 Preventing stacking and broken combinations</h2>
+  <ul>
+    <li>Picking up a timed power-up again only resets its timer to the full duration. It never adds time.</li>
+    <li>Double Shot, Triple Shot and Laser replace each other, so the ship has one weapon mode at a time.</li>
+    <li>Lives are capped at 5 and bombs at 5.</li>
+  </ul>
+
+  <h2>3.4 The Golden Mystery Box</h2>
+  <p>On levels 5, 10, 15, … the level starts with one golden Mystery Box that falls from the top of the screen. It is shown as a gold square with a white border. When a ship touches it, the game chooses one of the ten power-ups at random and applies it to that player. The HUD shows the result for two seconds.</p>
+  <div class="gold"><b>Synchronisation and duplicate prevention.</b> In co-op only the host decides the reward. The box is removed in the same frame it is collected, so two ships cannot both receive it. The client receives the result through the snapshot. The box's type is chosen at pick-up time, not when it spawns.</div>
+
+  <h2>3.5 Implementation logic</h2>
+  <pre>// World::resolveGiftPickups (abridged)
+PowerUpType type = item.mystery ? static_cast&lt;PowerUpType&gt;(std::rand() % TYPES) : item.type;
+applyPowerUp(type, i);            // applies to the ship's owner only
+players[i].lastPicked = type;
+subject.notifyObservers(GameEvent::GiftCollected, static_cast&lt;int&gt;(type));</pre>
+
+  <h2>3.6 Verified test coverage</h2>
+  <table>
+    <tr><th>Behaviour</th><th>Test</th><th>Result</th></tr>
+    <tr><td>Falls and leaves the screen</td><td>Power-up: falls and leaves the screen</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>12 s expiry, blink in last 3 s</td><td>Power-up: expires after 12 s; blinks in the last 3 s</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Timed effects end</td><td>Power-up: timed effect lasts its duration</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Re-pick refreshes, no stacking</td><td>Power-up: re-pick refreshes, no stacking</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Weapon modes replace each other</td><td>Power-up: weapon modes replace each other</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Extra Life and Extra Bomb caps</td><td>Power-up: Extra Life is capped; Extra Bomb is capped</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Mystery Box every 5 levels</td><td>Mystery Box: spawns every five levels</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Mystery Box reveals a random power-up</td><td>Mystery Box: reveals a random power-up</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Power-up belongs to the collector</td><td>MP: power-up belongs to the collector</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Pause freezes the timers</td><td>Power-up: pause freezes the timers</td><td><span class="pill pass">PASSED</span></td></tr>
+  </table>
+  <p>The on-screen icons and colours were checked by viewing the running game during development. Their pixel appearance is not covered by an automated test.</p>
+</section>
+
+<!-- ============ CH 4 ============ -->
+<section class="chapter" id="ch4">
+  <h1>4. Software architecture</h1>
+  <p class="lead">The game is one executable built from a small set of classes. <code>Game</code> handles the window, input and drawing. <code>World</code> owns the rules. Everything else is a helper that the course patterns describe.</p>
+
+  <h2>4.1 Architecture overview</h2>
+  <div class="figure">
+    <img src="../diagrams/v1.1/01-architecture.png" alt="Architecture">
+    <div class="cap"><b>Figure 4.1 — Component architecture.</b> Game owns World and uses the weapon strategy and the network facade. World publishes events through GameSubject and creates objects through EntityFactory.</div>
+  </div>
+
+  <h2>4.2 Folder structure and important files</h2>
+  <table>
+    <tr><th>File</th><th>Responsibility</th></tr>
+    <tr><td><code>Game.cpp / Game.h</code></td><td>Menus, input, HUD, multiplayer screens, rendering</td></tr>
+    <tr><td><code>World.h</code></td><td>Rules for one or two players, snapshot writing and reading</td></tr>
+    <tr><td><code>Entities.h</code></td><td>Player, Asteroid, Bullet, Explosion, GiftItem and their drawing</td></tr>
+    <tr><td><code>EntityFactory.h</code></td><td>Creation of every entity</td></tr>
+    <tr><td><code>Weapons.h</code></td><td>Blaster, Bomb and Laser strategies</td></tr>
+    <tr><td><code>Observer.h, ScoreBoard.h</code></td><td>Event hub, observer interface, scoreboard</td></tr>
+    <tr><td><code>SoundManager.h</code></td><td>Singleton sound service and sound observer</td></tr>
+    <tr><td><code>Commands.h</code></td><td>Player input commands and their packet format</td></tr>
+    <tr><td><code>Network.h, Network.cpp</code></td><td>NetworkSession facade and its worker thread</td></tr>
+    <tr><td><code>PowerUps.h</code></td><td>Power-up data and rules</td></tr>
+    <tr><td><code>Assets.h, AssetTable.h, app.rc</code></td><td>Embedded assets and Windows resources</td></tr>
+    <tr><td><code>tests/</code></td><td>Logic tests and UI scripts</td></tr>
+    <tr><td><code>tools/</code></td><td>Packaging, installer and report build scripts</td></tr>
+  </table>
+
+  <h2>4.3 Game loop and states</h2>
+  <div class="figure">
+    <img src="../diagrams/v1.1/02-game-loop.png" alt="Game loop">
+    <div class="cap"><b>Figure 4.2 — Main game loop.</b> The window is limited to 60 frames per second. Each frame reads events, updates the active state, and draws.</div>
+  </div>
+  <div class="figure">
+    <img src="../diagrams/v1.1/03-state-machine.png" alt="State machine">
+    <div class="cap"><b>Figure 4.3 — Application state machine.</b> Implemented with the <code>GameState</code> and <code>MpScreen</code> enumerations and <code>switch</code> statements. This is a state machine, not the class-based GoF State pattern.</div>
+  </div>
+
+  <h2>4.4 Gameplay execution flow</h2>
+  <ol>
+    <li><code>main</code> sets the working folder to the exe folder and creates the 1200 × 800 window.</li>
+    <li><code>Game</code> loads textures from embedded resources and sounds into <code>SoundManager</code>.</li>
+    <li>The player chooses Single Player: <code>startNewGame</code> resets <code>World</code> to one player and creates level 1.</li>
+    <li>Each frame: keys set the ship's turn, thrust and reverse; <code>World::update</code> moves everything, resolves collisions, drops power-ups and checks levels.</li>
+    <li>Every event goes through <code>GameSubject</code> to <code>ScoreBoard</code> and the sound observer.</li>
+    <li>When the last life is lost, the state becomes <code>GameOver</code>; Enter returns to the menu.</li>
+  </ol>
+
+  <h2>4.5 Rendering pipeline</h2>
+  <p>Each frame draws the background, then the world entities (in list order), then the ships, then the HUD text. Ship colours are applied per draw by setting the shared sprite's colour (cyan for player 1, orange for player 2).</p>
+
+  <h2>4.6 Entity and resource management</h2>
+  <p>Entities are owned by <code>std::unique_ptr</code> in <code>World::entities</code>. New entities go to a <code>spawned</code> queue during an update and are moved in after the loop, so the list is never changed while it is being read. Sprites and sound buffers are loaded once and shared.</p>
+
+  <h2>4.7 Collision and weapon systems</h2>
+  <p>Bullet-asteroid and ship-asteroid collisions use the circle test in <code>isCollide</code>. The Blaster adds one bullet, Double Shot adds two side by side, Triple Shot adds a 12-degree fan, and the Laser runs an instant line test in <code>World::fireLaser</code>.</p>
+
+  <h2>4.8 Audio system</h2>
+  <p><code>SoundManager</code> loads each buffer once and keeps the sounds that are playing. The Settings screen turns sound on or off through <code>SoundManager::enabled</code>.</p>
+
+  <h2>4.9 Testing architecture</h2>
+  <div class="figure">
+    <img src="../diagrams/v1.1/19-testing-architecture.png" alt="Testing architecture">
+    <div class="cap"><b>Figure 4.4 — Testing architecture.</b> Logic tests call the game code directly. UI scripts run the real window and read the screen.</div>
+  </div>
+</section>
+
+<!-- ============ CH 5 ============ -->
+<section class="chapter" id="ch5">
+  <h1>5. Design patterns</h1>
+  <p class="lead">This chapter documents the six patterns that are implemented in the source. Each pattern has its classes, real code excerpts, UML, a sequence diagram, a gameplay example, and its test evidence. No other pattern is claimed.</p>
+
+  <table>
+    <tr><th>Pattern</th><th>Kind</th><th>Main source</th><th>Used for</th></tr>
+    <tr><td>Singleton</td><td>Creational</td><td><code>SoundManager.h</code></td><td>One audio service with loaded buffers</td></tr>
+    <tr><td>Factory</td><td>Creational (simple factory class)</td><td><code>EntityFactory.h</code></td><td>Creating every entity with its sprite and radius</td></tr>
+    <tr><td>Strategy</td><td>Behavioural</td><td><code>Weapons.h</code></td><td>Blaster, Bomb and Laser fire behaviour</td></tr>
+    <tr><td>Observer</td><td>Behavioural</td><td><code>Observer.h, ScoreBoard.h, SoundManager.h</code></td><td>Score and sound react to game events</td></tr>
+    <tr><td>Command</td><td>Behavioural</td><td><code>Commands.h</code></td><td>Player input sent to and applied by the host</td></tr>
+    <tr><td>Facade</td><td>Structural</td><td><code>Network.h, Network.cpp</code></td><td>Simple networking API over sockets and threads</td></tr>
+  </table>
+
+  <h2>5.1 Singleton — centralised sound service</h2>
+  <p><b>Definition.</b> A class with one instance and one global access point. <b>Problem.</b> Each sound file must be loaded once, and a sound still playing must not lose its buffer. <b>Classification.</b> Creational.</p>
+  <h3>Implementation</h3>
+  <pre>class SoundManager {
+public:
+    static SoundManager&amp; instance()
+    {
+        static SoundManager inst;      // created once, on first use
+        return inst;
+    }
+    SoundManager(const SoundManager&amp;) = delete;
+    SoundManager&amp; operator=(const SoundManager&amp;) = delete;
+    bool load(const std::string&amp; name, const std::string&amp; path);
+    void play(const std::string&amp; name);
+    inline static bool enabled = true;
+private:
+    SoundManager() = default;
+    std::map&lt;std::string, std::unique_ptr&lt;SoundBuffer&gt;&gt; buffers;
+    std::vector&lt;std::unique_ptr&lt;Sound&gt;&gt; playing;
+};</pre>
+  <h3>UML and sequence</h3>
+  <div class="two">
+    <div class="figure"><img src="../diagrams/v1.1/05-singleton.png" alt="Singleton class diagram"><div class="cap"><b>Figure 5.1 — Singleton class diagram.</b></div></div>
+  </div>
+  <p><b>Sequence:</b> <code>SoundEffectsObserver::onGameEvent</code> → <code>SoundManager::instance()</code> → <code>play("shoot")</code>.</p>
+  <h3>Example and evidence</h3>
+  <p>When a player shoots, the shot sound plays from the shared buffer. Tests: "Pattern Singleton: one SoundManager" (same instance, not copyable) and "Sound: events map to effects" <span class="pill pass">PASSED</span>.</p>
+  <div class="callout"><b>Advantages.</b> One place owns the buffers; no duplicate loads. <b>Drawbacks.</b> It is a global, so tests share its state; the tests therefore read the name of the last sound started. <b>SOLID.</b> Single Responsibility (only sound) and Dependency Inversion is weak here: callers use the concrete class.</div>
+
+  <h2>5.2 Factory — entity creation</h2>
+  <p><b>Definition.</b> A class that creates objects so that callers ask for an entity by intent. <b>Problem.</b> Asteroids, bullets, explosions, power-ups and ships each need their own sprite and radius. <b>Variant.</b> This is a <i>simple factory</i> (one class with several creation methods), not the GoF Factory Method, which uses subclasses.</p>
+  <h3>Implementation</h3>
+  <pre>std::unique_ptr&lt;Entity&gt; createBigAsteroid(float x, float y) const
+{
+    auto a = std::make_unique&lt;Asteroid&gt;();
+    a-&gt;settings(sprites.rock, x, y, static_cast&lt;float&gt;(std::rand() % 360), BIG_ASTEROID_RADIUS);
+    return a;
+}
+std::unique_ptr&lt;Entity&gt; createGift(float x, float y, PowerUpType type) const;
+std::unique_ptr&lt;Entity&gt; createMysteryBox(float x, float y) const;
+Animation* shipAnimation(bool thrusting) const;</pre>
+  <div class="figure"><img src="../diagrams/v1.1/06-factory.png" alt="Factory class diagram"><div class="cap"><b>Figure 5.2 — Factory class diagram.</b></div></div>
+  <p><b>Example.</b> At level 5 the factory creates the asteroids and one Mystery Box. <b>Evidence.</b> "Pattern Factory: entities configured" <span class="pill pass">PASSED</span>. <b>Advantages.</b> Sprites and radii are set in one place. <b>Drawbacks.</b> Adding a new entity type means changing the factory.</p>
+
+  <h2>5.3 Strategy — interchangeable weapons</h2>
+  <p><b>Definition.</b> A family of algorithms behind one interface, chosen at run time. <b>Problem.</b> The ship's firing behaviour changes with keys 1 and 2 and with the Laser power-up.</p>
+  <h3>Implementation</h3>
+  <pre>class WeaponStrategy {
+public:
+    virtual ~WeaponStrategy() = default;
+    virtual void fire(World&amp; world) const = 0;
+    virtual std::string name() const = 0;
+};
+class BlasterWeapon : public WeaponStrategy { /* fire -&gt; world.fireBullet() */ };
+class BombWeapon    : public WeaponStrategy { /* fire -&gt; world.detonateBomb() */ };
+class LaserWeapon   : public WeaponStrategy { /* fire -&gt; world.fireLaser() */ };
+
+// Game::activeWeapon(): the Laser replaces the Blaster while active
+WeaponStrategy* Game::activeWeapon()
+{
+    if (weapon == &amp;blaster &amp;&amp; world.isActive(PowerUpType::Laser)) return &amp;laser;
+    return weapon;
+}</pre>
+  <div class="figure"><img src="../diagrams/v1.1/07-strategy.png" alt="Strategy class diagram"><div class="cap"><b>Figure 5.3 — Strategy class diagram.</b></div></div>
+  <p><b>Example.</b> The player presses 2 and then Space: the strategy becomes <code>BombWeapon</code> and the HUD shows "Weapon: Bomb". <b>Evidence.</b> "Pattern Strategy: weapons fire through World" and "Weapons: keys 1/2, bomb hint with 0 bombs" <span class="pill pass">PASSED</span>. <b>Advantages.</b> New weapons are new classes. <b>Drawbacks.</b> Each strategy is stateless, so rules that depend on power-ups stay in <code>World</code>.</p>
+
+  <h2>5.4 Observer — events for score and sound</h2>
+  <p><b>Definition.</b> A subject keeps a list of observers and notifies them of events. <b>Problem.</b> Score and sound must react to a kill, and <code>World</code> must not contain that code.</p>
+  <h3>Implementation</h3>
+  <pre>enum class GameEvent { BulletFired, AsteroidDestroyed, ShipHit, BombDetonated, LevelUp, GiftCollected };
+class GameObserver { public: virtual void onGameEvent(GameEvent e, int value) = 0; };
+class GameSubject {
+public:
+    void registerObserver(GameObserver* o);
+    void removeObserver(GameObserver* o);
+    void notifyObservers(GameEvent e, int value = 0)
+    { for (GameObserver* o : observers) o-&gt;onGameEvent(e, value); }
+};
+class ScoreBoard : public GameObserver { /* adds value on AsteroidDestroyed */ };</pre>
+  <div class="figure"><img src="../diagrams/v1.1/08-observer.png" alt="Observer class diagram"><div class="cap"><b>Figure 5.4 — Observer class diagram.</b></div></div>
+  <div class="figure"><img src="../diagrams/v1.1/12-collision-sequence.png" alt="Collision sequence"><div class="cap"><b>Figure 5.5 — Collision sequence.</b> A bullet hits an asteroid; the owner's score and the team score are updated through observers.</div></div>
+  <p><b>Example.</b> Destroying a large asteroid adds 20 points and plays the hit sound. <b>Evidence.</b> "Pattern Observer: subject notify/unregister", "Pattern Observer: ScoreBoard counts kills only" <span class="pill pass">PASSED</span>. <b>Drawbacks.</b> The event value is an <code>int</code>, so the event does not name the player; ownership is stored in <code>World</code>.</p>
+
+  <h2>5.5 Command — player input as messages</h2>
+  <p><b>Definition.</b> A request is an object that can be stored, sent and executed later. <b>Problem.</b> In co-op, player 2's keys are on another computer, and the host must apply them the same way it applies its own.</p>
+  <h3>Implementation</h3>
+  <pre>class PlayerCommand {
+public:
+    enum class Kind : std::uint8_t { Rotate = 1, Thrust = 2, Reverse = 3, Fire = 4, HoldFire = 5 };
+    virtual Kind kind() const = 0;
+    virtual std::int32_t argument() const = 0;
+    virtual void apply(World&amp; world, int player) const = 0;
+    void write(sf::Packet&amp; packet) const;          // kind (1 byte) + argument (4 bytes)
+    static std::unique_ptr&lt;PlayerCommand&gt; read(sf::Packet&amp; packet);
+};
+class RotateCommand : public PlayerCommand { /* apply: ship.angle += 3 * direction */ };
+// writeCommands / readCommands: a frame holds at most 64 commands</pre>
+  <div class="figure"><img src="../diagrams/v1.1/09-command.png" alt="Command class diagram"><div class="cap"><b>Figure 5.6 — Command class diagram.</b></div></div>
+  <p><b>Example.</b> Player 2 holds Right: each frame a <code>RotateCommand(+1)</code> is sent, and the host turns the orange ship. <b>Evidence.</b> "MP: command round trip and apply", "MP: oversized input packet rejected" <span class="pill pass">PASSED</span>. <b>Advantages.</b> One code path for local and remote input; the host can reject bad input. <b>Drawbacks.</b> No client prediction, so the client's ship responds after one round trip.</p>
+
+  <h2>5.6 Facade — simplified networking</h2>
+  <p><b>Definition.</b> One class that gives a simple interface to a complex subsystem. <b>Problem.</b> Listening, connecting, handshakes, pings, timeouts and queues should not reach the game code.</p>
+  <h3>Implementation</h3>
+  <pre>class NetworkSession {
+public:
+    bool hostRoom(unsigned short port);                       // listen, create a 6-character code
+    bool joinRoom(const std::string&amp; ip, unsigned short port, const std::string&amp; code);
+    void send(sf::Packet packet);                            // queued for the worker
+    bool poll(sf::Packet&amp; out);                             // next packet from the peer
+    void leave();
+    Link link() const;  Role role() const;  int latencyMs() const;
+private:
+    void workerLoop();                                       // sockets, selector, handshake, ping
+    std::thread worker_;  sf::TcpListener listener_;  sf::TcpSocket socket_;
+};</pre>
+  <div class="figure"><img src="../diagrams/v1.1/10-facade.png" alt="Facade class diagram"><div class="cap"><b>Figure 5.7 — Facade class diagram.</b></div></div>
+  <p><b>Example.</b> The host calls <code>hostRoom(5555)</code> and sees code <code>4Y2MB7</code>; the client calls <code>joinRoom(ip, 5555, code)</code> and both lobbies show "connected". <b>Evidence.</b> Six real-socket tests on 127.0.0.1 (connect and exchange, wrong code, full room, bad address, leave seen by host, latency) <span class="pill pass">PASSED</span>. <b>Advantages.</b> The game code does not change when the transport changes. <b>Drawbacks.</b> The handshake blocks the worker thread for up to three seconds; the code is not a password.</p>
+
+  <h2>5.7 Pattern summary</h2>
+  <table>
+    <tr><th>Pattern</th><th>Problem solved</th><th>Trade-off</th><th>Verified by</th></tr>
+    <tr><td>Singleton</td><td>One audio service</td><td>Global state</td><td>2 logic tests</td></tr>
+    <tr><td>Factory</td><td>Consistent creation</td><td>Factory changes with each new entity</td><td>1 logic test + entity tests</td></tr>
+    <tr><td>Strategy</td><td>Swappable weapons</td><td>Stateless strategies</td><td>3 logic tests</td></tr>
+    <tr><td>Observer</td><td>Decoupled score and sound</td><td>Integer event value</td><td>3 logic tests</td></tr>
+    <tr><td>Command</td><td>Serialised player input</td><td>Input delay</td><td>2 logic tests + 1 network test</td></tr>
+    <tr><td>Facade</td><td>Simple networking</td><td>Blocking handshake</td><td>6 socket tests</td></tr>
+  </table>
+  <div class="warn"><b>Not claimed.</b> Decorator, Adapter and the GoF State pattern are not used. Power-up effects are timers inside <code>World</code>, and the menus are enumerations.</div>
+</section>
+
+<!-- ============ CH 6 ============ -->
+<section class="chapter" id="ch6">
+  <h1>6. Multiplayer</h1>
+  <p class="lead">Two players on one local network share a world. The host simulates everything and the client sends input and draws what it receives. This is the only multiplayer mode in this release.</p>
+
+  <h2>6.1 Three different situations</h2>
+  <table>
+    <tr><th>Mode</th><th>Status in this release</th></tr>
+    <tr><td>Same computer (localhost)</td><td>Used for testing with two windows on 127.0.0.1 — <span class="pill pass">PASSED</span> (see Chapter 7)</td></tr>
+    <tr><td>Across a local network (LAN)</td><td>Implemented on TCP 5555 with a private network firewall rule — <span class="pill pass">PASSED</span> on one run, see Chapter 7 for the failures</td></tr>
+    <tr><td>Across the internet</td><td><span class="pill nt">NOT TESTED</span> — no relay server is deployed, and no internet connection between separate networks was tested</td></tr>
+  </table>
+
+  <h2>6.2 Architecture</h2>
+  <div class="figure"><img src="../diagrams/v1.1/15-multiplayer-architecture.png" alt="Multiplayer architecture"><div class="cap"><b>Figure 6.1 — Host-authoritative architecture.</b> Only the host runs <code>World::update</code>. The client sends commands and receives snapshots.</div></div>
+  <p>Host responsibilities: create the room, apply its own and the client's commands, run the simulation, decide scores, power-ups and the Mystery Box, and send one snapshot per frame. Client responsibilities: send its key state as commands, receive snapshots, and draw them. Snapshot content is written by <code>World::writeSnapshot</code> and read by <code>World::readSnapshot</code>.</p>
+
+  <h2>6.3 Protocol</h2>
+  <table>
+    <tr><th>Message</th><th>Direction</th><th>Purpose</th></tr>
+    <tr><td>Hello (room code)</td><td>client → host</td><td>Join request</td></tr>
+    <tr><td>Welcome / Reject</td><td>host → client</td><td>Accepted, or refused (wrong code, room full)</td></tr>
+    <tr><td>Ready</td><td>client → host</td><td>Ready flag</td></tr>
+    <tr><td>Start</td><td>host → client</td><td>Round begins</td></tr>
+    <tr><td>Input</td><td>client → host</td><td>Commands for this frame</td></tr>
+    <tr><td>Snapshot</td><td>host → client</td><td>Full world state</td></tr>
+    <tr><td>Ping / Pong</td><td>both</td><td>Latency every 1 second</td></tr>
+    <tr><td>Pause</td><td>host → client</td><td>Paused flag</td></tr>
+    <tr><td>Leave</td><td>either</td><td>Leaving the room</td></tr>
+  </table>
+
+  <h2>6.4 Connection lifecycle</h2>
+  <div class="figure"><img src="../diagrams/v1.1/16-connection-sequence.png" alt="Connection sequence"><div class="cap"><b>Figure 6.2 — Host and client connection sequence.</b> Covers the correct-code path, the wrong-code path and the room-full path.</div></div>
+  <div class="figure"><img src="../diagrams/v1.1/17-thread-interaction.png" alt="Thread interaction"><div class="cap"><b>Figure 6.3 — Thread interaction.</b> The game thread and the network worker communicate only through two mutex-protected queues.</div></div>
+
+  <h2>6.5 Synchronisation rules</h2>
+  <ul>
+    <li><b>Movement:</b> the host applies each player's rotate, thrust and reverse commands; the client never moves its own ship.</li>
+    <li><b>Asteroids and bullets:</b> created and destroyed only on the host; sent in the snapshot.</li>
+    <li><b>Score:</b> the owner's score is stored in the host's <code>PlayerState</code>; the snapshot carries both scores and the team total is computed on screen.</li>
+    <li><b>Power-up ownership:</b> the ship that touches an item takes it; the timer is stored per player.</li>
+    <li><b>Mystery Box:</b> one per milestone level, decided on the host.</li>
+    <li><b>Pause:</b> only the host pauses; a Pause message tells the client.</li>
+    <li><b>Friendly fire:</b> disabled by design; bullets test only against asteroids.</li>
+  </ul>
+
+  <h2>6.6 Disconnection and errors</h2>
+  <table>
+    <tr><th>Situation</th><th>Behaviour</th></tr>
+    <tr><td>Wrong room code</td><td>Host sends "Wrong room code."; the join form shows it</td></tr>
+    <tr><td>Room full</td><td>Third connection gets "The room is full (2 players)."</td></tr>
+    <tr><td>Client leaves</td><td>Host shows "Player 2 disconnected"; the room stays open for a rejoin</td></tr>
+    <tr><td>No data for 5 seconds</td><td>Connection closed with "Connection timed out"</td></tr>
+    <tr><td>Host not reachable</td><td>"Could not reach the host at ip:port"</td></tr>
+  </table>
+
+  <h2>6.7 Firewall and LAN setup</h2>
+  <div class="warn">Windows Firewall asks for permission the first time a new exe listens. The rule used for the standalone exe is scoped to the program, TCP port 5555, the Private profile and the local subnet. The Public profile is not allowed, and the firewall was not disabled.</div>
+</section>
+
+<!-- ============ CH 7 ============ -->
+<section class="chapter" id="ch7">
+  <h1>7. Testing and quality assurance</h1>
+  <p class="lead">Results below come from runs of the test scripts in this repository. Each count is the number of checks in that suite. Results are not averaged or combined across different builds.</p>
+
+  <h2>7.1 Test environment</h2>
+  <table>
+    <tr><th>Item</th><th>Value</th></tr>
+    <tr><td>Operating system</td><td>Windows 11 Home, 10.0.26300, x64</td></tr>
+    <tr><td>Compiler and SDK</td><td>MSVC v143 toolset (Visual Studio 2026 Community), C++17</td></tr>
+    <tr><td>SFML</td><td>3.0.2 (static for the standalone exe, dynamic for Debug)</td></tr>
+    <tr><td>Commit tested</td><td>Working tree of commit 3f79873 on main (the standalone build changes were added after 29276d2)</td></tr>
+    <tr><td>Network</td><td>Wi-Fi, Private profile for the multiplayer runs</td></tr>
+    <tr><td>Windows 10</td><td><span class="pill nt">NOT TESTED</span> — no Windows 10 machine available</td></tr>
+  </table>
+
+  <h2>7.2 Results by suite</h2>
+  <table>
+    <tr><th>Suite</th><th>Build</th><th>Checks</th><th>Result</th></tr>
+    <tr><td>Logic tests (<code>GameTests.cpp</code>)</td><td>Debug x64</td><td>78</td><td><span class="pill pass">78 PASSED</span> 0 failed</td></tr>
+    <tr><td>UI smoke</td><td>Debug x64</td><td>7</td><td><span class="pill pass">7 PASSED</span></td></tr>
+    <tr><td>UI smoke</td><td>Standalone Asteroids.exe, started from C:\</td><td>7</td><td><span class="pill pass">7 PASSED</span></td></tr>
+    <tr><td>Gameplay UI (OCR and pixels)</td><td>Debug x64</td><td>8</td><td><span class="pill pass">8 PASSED</span></td></tr>
+    <tr><td>Gameplay UI (OCR and pixels)</td><td>Standalone exe</td><td>8</td><td><span class="pill pass">8 PASSED</span></td></tr>
+    <tr><td>Two-instance multiplayer</td><td>Debug x64, two windows, 127.0.0.1</td><td>7</td><td><span class="pill pass">7 PASSED</span> in one run; other runs failed (see 7.4)</td></tr>
+    <tr><td>Two-instance multiplayer</td><td>Standalone exe, Private network</td><td>7</td><td><span class="pill fail">1 of 5 runs passed all 7</span></td></tr>
+    <tr><td>Installer (install, launch, uninstall)</td><td>Asteroids-Setup.exe</td><td>manual</td><td><span class="pill pass">PASSED</span> on Windows 11</td></tr>
+    <tr><td>Portable ZIP</td><td>Asteroids-Portable.zip</td><td>manual</td><td>contents checked; not yet re-run from a clean folder</td></tr>
+    <tr><td>Windows 10</td><td>—</td><td>—</td><td><span class="pill blocked">BLOCKED</span> no test machine</td></tr>
+    <tr><td>Internet multiplayer</td><td>—</td><td>—</td><td><span class="pill nt">NOT TESTED</span></td></tr>
+  </table>
+
+  <h2>7.3 Logic test coverage</h2>
+  <table>
+    <tr><th>Group</th><th>Cases</th></tr>
+    <tr><td>Resources (images, sounds, font)</td><td>2</td></tr>
+    <tr><td>Patterns (Singleton, Observer ×2, Factory, Strategy)</td><td>5</td></tr>
+    <tr><td>Physics (bullet, wrap, thrust and drag, reverse, collision boundary)</td><td>5</td></tr>
+    <tr><td>World (setup, bullet kill, ship collision)</td><td>3</td></tr>
+    <tr><td>Bombs and levels</td><td>4</td></tr>
+    <tr><td>Sound (event mapping, real playback)</td><td>2</td></tr>
+    <tr><td>Game menus, pause, input, weapons, shooting sound</td><td>9</td></tr>
+    <tr><td>HUD</td><td>3</td></tr>
+    <tr><td>Power-ups</td><td>17</td></tr>
+    <tr><td>Lives, shield, game over, restart</td><td>4</td></tr>
+    <tr><td>Mystery Box</td><td>2</td></tr>
+    <tr><td>Multiplayer rules, commands, room codes, menu</td><td>14</td></tr>
+    <tr><td>Networking on real sockets (127.0.0.1)</td><td>6</td></tr>
+    <tr><td>Stress (random play with invariants each frame; 200 restarts)</td><td>2</td></tr>
+    <tr><td><b>Total</b></td><td><b>78</b></td></tr>
+  </table>
+  <p>Stress run (last run): 60 games of 3,000 frames each; 21,822 shots, 396 bombs, 392 level changes, 5,567 ship hits; 200 start, pause and restart cycles; no invariant failed. The debug CRT leak check at exit reported no leaked blocks, and a deliberate-leak probe was reported correctly, so the check works.</p>
+
+  <h2>7.4 Failures found and how they were handled</h2>
+  <table>
+    <tr><th>Where</th><th>Problem</th><th>Cause and fix</th></tr>
+    <tr><td>Logic, network</td><td>Message text lost; full-room reason not received</td><td>Worker read the type byte from the packet it forwarded; a socket closed with unread data reset the connection. Fixed: type read from a copy; host reads Hello before refusing.</td></tr>
+    <tr><td>Logic, World refactor</td><td>Spawn-position test failed</td><td>Player 1 now starts left of centre. Test updated.</td></tr>
+    <tr><td>Logic, Windows headers</td><td>Compile error with variable named <code>small</code></td><td><code>windows.h</code> defines <code>small</code> as a macro. Renamed.</td></tr>
+    <tr><td>Asset loading</td><td>Embedded textures not found by name</td><td>Resource names are stored in wide form; lookup by name failed. Fixed by numeric resource IDs listed in <code>AssetTable.h</code>.</td></tr>
+    <tr><td>Multiplayer UI tests</td><td>Stale game processes, overlapping windows, focus</td><td>Test starts from a clean process list; host is brought forward for the disconnect check.</td></tr>
+    <tr><td>Standalone multiplayer</td><td>Host blocked by firewall prompt (Public network)</td><td>Network switched to Private; a rule scoped to the exe was created with approval. Several later runs still failed at the start or later checks, mostly on focus.</td></tr>
+  </table>
+
+  <h2>7.5 Honest status of multiplayer tests</h2>
+  <div class="warn">On the standalone exe over the Private network, <b>one of five runs passed all seven checks</b>. The other runs failed during the start step or later. The failures are in the test harness's control of window focus, not in the connection itself: in those runs the join and start checks sometimes passed and sometimes did not. This multiplayer result should be read as <b>not yet reliable</b>.</div>
+
+  <h2>7.6 Not tested</h2>
+  <ul>
+    <li>Audible sound output (the tests confirm the device accepts and plays the sound, not what is heard).</li>
+    <li>Windows 10 and any machine other than this one.</li>
+    <li>Internet multiplayer across separate networks.</li>
+    <li>Pixel appearance of power-up icons and the Mystery Box in-game (rules are tested; visuals are checked only by eye in screenshots).</li>
+    <li>Sessions longer than a few minutes.</li>
+    <li>Win32 build configurations.</li>
+  </ul>
+</section>
+
+<!-- ============ CH 8 ============ -->
+<section class="chapter" id="ch8">
+  <h1>8. Standalone application and deployment</h1>
+  <p class="lead">The game is built as a standalone Windows x64 application: one executable, a portable folder, and a per-user installer. Everything the game needs at run time comes from the exe, with one exception: the Visual C++ runtime.</p>
+
+  <h2>8.1 Build configuration</h2>
+  <ul>
+    <li><b>Configuration:</b> Release | x64, output file <code>Asteroids.exe</code> (TargetName set in the project).</li>
+    <li><b>Subsystem:</b> Windows, so no console window opens. SFML's <code>sfml-main</code> supplies the entry point.</li>
+    <li><b>SFML:</b> static libraries (<code>sfml-*-s.lib</code>) with <code>SFML_STATIC</code>, plus FreeType, Ogg, Vorbis, FLAC and the Windows system libraries.</li>
+    <li><b>Assets:</b> 18 files (images and sounds) are compiled into the exe with <code>app.rc</code> as RCDATA resources. Each has a numeric ID listed in <code>AssetTable.h</code>. At run time <code>loadTextureAsset</code> and <code>SoundManager::load</code> read them from memory.</li>
+    <li><b>Icon and metadata:</b> a custom icon (<code>app.ico</code>) and VERSIONINFO with product name, version 1.0.0.0, description and team names.</li>
+  </ul>
+  <div class="figure"><img src="../diagrams/v1.1/20-build-pipeline.png" alt="Build and release pipeline"><div class="cap"><b>Figure 8.1 — Build and release pipeline.</b></div></div>
+
+  <h2>8.2 Runtime dependencies</h2>
+  <p>SFML's static libraries were built against the dynamic C runtime, so the exe cannot be fully static without rebuilding SFML. The three Visual C++ runtime DLLs (<code>MSVCP140.dll</code>, <code>VCRUNTIME140.dll</code>, <code>VCRUNTIME140_1.dll</code>) therefore ship beside the exe in the installer and the portable ZIP. Windows itself supplies the system DLLs (USER32, GDI32, OPENGL32, WINMM, WS2_32). The exe does not need Visual Studio, SFML or any other SDK.</p>
+  <div class="callout"><b>Executable vs runtime.</b> A single <code>Asteroids.exe</code> is standalone in the sense that it needs no SFML DLL and no assets folder. It still needs the Visual C++ runtime, which is why the three DLLs are distributed with it.</div>
+
+  <h2>8.3 Distribution files</h2>
+  <table>
+    <tr><th>File</th><th>Size</th><th>Content</th></tr>
+    <tr><td><code>Asteroids.exe</code></td><td>9.95 MB</td><td>The game</td></tr>
+    <tr><td><code>Asteroids-Setup.exe</code></td><td>8.79 MB</td><td>Installer (IExpress): copies the exe, DLLs and uninstaller; creates Desktop and Start Menu shortcuts; adds an Apps entry</td></tr>
+    <tr><td><code>Asteroids-Portable.zip</code></td><td>20.1 MB</td><td>Exe, three runtime DLLs, README, licenses, Word report</td></tr>
+    <tr><td>SHA-256 files</td><td>—</td><td>One <code>.sha256</code> per file above</td></tr>
+  </table>
+
+  <h2>8.4 Installer</h2>
+  <p>The installer runs per user (no administrator rights). It copies the program to <code>%LOCALAPPDATA%\Programs\Asteroids</code>, creates a Desktop shortcut and a Start Menu folder, and registers an uninstaller under the current user's Apps list. The uninstaller removes the folder, shortcuts and registry entry.</p>
+  <table>
+    <tr><th>Step</th><th>Result on Windows 11</th></tr>
+    <tr><td>Run Asteroids-Setup.exe</td><td><span class="pill pass">PASSED</span> files copied</td></tr>
+    <tr><td>Desktop and Start Menu shortcuts</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Apps entry</td><td><span class="pill pass">PASSED</span></td></tr>
+    <tr><td>Launch installed copy</td><td><span class="pill pass">PASSED</span> window opened</td></tr>
+    <tr><td>Uninstall</td><td><span class="pill pass">PASSED</span> folder, shortcut and entry removed</td></tr>
+  </table>
+
+  <h2>8.5 Verification from an unrelated folder</h2>
+  <p>The standalone exe ran from a folder that contained only the exe and the DLLs, with the working directory set to <code>C:\</code>. Single-player smoke (7 of 7) and gameplay (8 of 8) checks passed. Multiplayer results are in Chapter 7.</p>
+
+  <h2>8.6 Checksums and release status</h2>
+  <div class="gold"><b>Release status.</b> v1.0.0 is published and verified: the ZIP's SHA-256 is <code>2332e7ba5c028ffc4d0d067bf44faa96fa85b6f249957399e3fc40f0820baa41</code>. v1.1.0 (standalone files) has not been published at the time of this report; see Chapter 10.</div>
+
+  <h2>8.7 Deployment diagram</h2>
+  <div class="figure"><img src="../diagrams/v1.1/18-deployment.png" alt="Deployment"><div class="cap"><b>Figure 8.2 — Deployment.</b> Each player runs the exe on Windows 10 or 11 x64; the two machines talk over TCP 5555 on a private network.</div></div>
+
+  <h2>8.8 Website</h2>
+  <p><span class="pill nt">NOT PRODUCED</span> No project website or GitHub Pages site has been deployed. This report does not claim one.</p>
+</section>
+
+<!-- ============ CH 9 ============ -->
+<section class="chapter" id="ch9">
+  <h1>9. User manual</h1>
+  <p class="lead">This guide is for a player with no programming knowledge. Screenshots are real captures from the game.</p>
+
+  <h2>9.1 Install</h2>
+  <ol>
+    <li>Open the GitHub release page for the version you want (v1.0.0 or the later standalone release).</li>
+    <li>Download <code>Asteroids-Setup.exe</code> and run it. No administrator rights are needed.</li>
+    <li>Wait for the message "ASTEROIDS is installed". Use the Desktop icon or the Start Menu folder "ASTEROIDS".</li>
+    <li>Optional: download <code>Asteroids-Portable.zip</code> instead, extract the whole folder and double-click <code>Asteroids.exe</code>.</li>
+  </ol>
+
+  <h2>9.2 Start a single-player game</h2>
+  <ol>
+    <li>Launch the game. The main menu appears.</li>
+    <li>Press Enter on <b>Single Player</b>.</li>
+    <li>Turn with Left and Right, thrust with Up, and reverse with Down.</li>
+    <li>Press Space to fire. Press 2 to choose the Bomb, then Space to clear the screen.</li>
+    <li>Press Esc to pause and Esc again to continue.</li>
+  </ol>
+  <div class="figure shot"><img src="../screenshots/standalone/02-single-player-hud.png" alt="Gameplay with labels"><div class="cap"><b>Figure 9.1 — Gameplay.</b> (1) Score, (2) current level, (3) bombs, (4) lives, (5) current weapon.</div></div>
+
+  <h2>9.3 Power-ups and the Mystery Box</h2>
+  <ol>
+    <li>Destroyed asteroids sometimes drop a coloured shape. Fly into it to collect it.</li>
+    <li>Its name appears at the top of the screen, and the active effect and its seconds appear on the left.</li>
+    <li>A power-up you do not collect disappears after 12 seconds; it blinks in the last 3 seconds.</li>
+    <li>On levels 5, 10, 15 and so on, a gold square falls from the top. Touch it to receive one random power-up.</li>
+  </ol>
+
+  <h2>9.4 Two players on one network</h2>
+  <ol>
+    <li>Both computers must be on the same home or office network, and that network must be set to <b>Private</b> in Windows.</li>
+    <li>Player 1 chooses <b>Multiplayer Co-op → Create Room</b>. Write down the 6-character code and the IP address shown.</li>
+    <li>Windows may ask to allow the game on private networks. Click <b>Allow</b>.</li>
+    <li>Player 2 chooses <b>Multiplayer Co-op → Join Room</b>, types the IP address, port <code>5555</code> and the code, then presses Enter.</li>
+    <li>Player 2 presses Enter to become Ready. Player 1 presses Enter to start.</li>
+  </ol>
+  <div class="figure shot"><img src="../screenshots/standalone/01-main-menu.png" alt="Menu for multiplayer"><div class="cap"><b>Figure 9.2 — Choose Multiplayer Co-op from the main menu.</b></div></div>
+
+  <h2>9.5 Troubleshooting</h2>
+  <table>
+    <tr><th>Problem</th><th>What to do</th></tr>
+    <tr><td>"Could not reach the host"</td><td>Check the IP address and port 5555; make sure the host created the room first.</td></tr>
+    <tr><td>"Wrong room code"</td><td>Copy the code exactly; codes use letters and digits with no 0, O, 1 or I.</td></tr>
+    <tr><td>"The room is full"</td><td>Two players are already in the room; create a new room.</td></tr>
+    <tr><td>Firewall prompt on the host</td><td>Allow access on private networks only.</td></tr>
+    <tr><td>Connection timed out</td><td>Check the Wi-Fi; both players must stay connected.</td></tr>
+  </table>
+
+  <h2>9.6 Restart and exit</h2>
+  <p>After game over press Enter (single-player returns to the menu; the host starts a new round). Press M while paused to return to the menu. Choose Exit in the menu, or close the window.</p>
+</section>
+
+<!-- ============ CH 10 ============ -->
+<section class="chapter" id="ch10">
+  <h1>10. Conclusion, limitations and future work</h1>
+
+  <h2>10.1 Achievements (implemented and tested)</h2>
+  <ul>
+    <li>A complete single-player game with levels, lives, bombs, ten power-ups and the Mystery Box.</li>
+    <li>Two-player co-op over a local network with a host-authoritative design.</li>
+    <li>All six design patterns in working code, each with automated tests.</li>
+    <li>A standalone exe with embedded assets, icon and metadata, a portable ZIP and a per-user installer.</li>
+    <li>A v1.0.0 release with verified downloads and checksums.</li>
+  </ul>
+
+  <h2>10.2 Academic outcomes</h2>
+  <p>The project shows how a patterns-based design keeps a game understandable as features are added. Changing the weapon, the score rule or the network transport each touched one class and not the rules core.</p>
+
+  <h2>10.3 Known limitations</h2>
+  <ul>
+    <li>No internet multiplayer; no relay server is deployed.</li>
+    <li>Multiplayer runs on the local network only, and the standalone multiplayer result is not yet reliable (Chapter 7.5).</li>
+    <li>Windows 10 has not been tested.</li>
+    <li>Audible sound output has not been verified by listening.</li>
+    <li>Player 1 and 2 ships are tinted, not separately drawn artwork.</li>
+    <li>No client-side prediction; the client's ship responds after one round trip.</li>
+    <li>The exe needs the Visual C++ runtime DLLs, which are shipped beside it.</li>
+    <li>No AI-generated artwork or promotional images are included; the cover uses a project asset.</li>
+  </ul>
+
+  <h2>10.4 Future work (proposed, not implemented)</h2>
+  <ul>
+    <li>A relay server for online room codes, after a hosting account is set up and tested across two networks.</li>
+    <li>Client-side prediction and snapshot compression.</li>
+    <li>More game modes and a high-score table.</li>
+  </ul>
+
+  <h2>10.5 Status of v1.1.0</h2>
+  <div class="warn">The standalone build, installer and portable ZIP exist locally and passed the tests listed in Chapter 7. A v1.1.0 release has not been published, because the multiplayer test on the standalone exe is not yet reliable and no release upload has been authorized for this report.</div>
+</section>
+
+<!-- ============ CH 11 ============ -->
+<section class="chapter" id="ch11">
+  <h1>11. Discussion and viva preparation</h1>
+  <p class="lead">Fifty questions with concise answers. Answers use the code in this repository.</p>
+
+  <h2>11.1 OOP and C++</h2>
+  <ol>
+    <li><b>What is encapsulation here?</b> Private members such as <code>World::entities</code> are changed only through methods like <code>update</code> and <code>fireBullet</code>.</li>
+    <li><b>What is inheritance used for?</b> <code>Entity</code> is the base of <code>Player</code>, <code>Asteroid</code>, <code>Bullet</code>, <code>Explosion</code> and <code>GiftItem</code>.</li>
+    <li><b>What does <code>virtual</code> do?</b> It lets <code>World</code> call <code>update</code> and <code>draw</code> without knowing the concrete entity type.</li>
+    <li><b>Why a virtual destructor?</b> Entities are deleted through <code>unique_ptr&lt;Entity&gt;</code>; without it the derived part would not be destroyed.</li>
+    <li><b>What is an interface here?</b> <code>WeaponStrategy</code>, <code>GameObserver</code> and <code>PlayerCommand</code> (pure virtual methods).</li>
+    <li><b>What is polymorphism?</b> <code>activeWeapon()-&gt;fire(world)</code> calls the right weapon's version at run time.</li>
+    <li><b>What is <code>const</code> used for?</b> Methods like <code>getLives</code> promise not to change the object.</li>
+    <li><b>What is <code>static</code> used for?</b> <code>SoundManager::instance()</code> and the <code>enabled</code> flag belong to the class, not an object.</li>
+    <li><b>What is <code>inline</code> used for?</b> Header-only helpers such as <code>isCollide</code> and <code>powerUpDurationFrames</code>.</li>
+    <li><b>Why <code>enum class</code>?</b> It avoids implicit conversions, e.g. <code>GameEvent</code> and <code>PowerUpType</code>.</li>
+  </ol>
+
+  <h2>11.2 Design patterns</h2>
+  <ol start="11">
+    <li><b>What problem does Singleton solve?</b> One audio service owns every loaded buffer.</li>
+    <li><b>How is the Singleton made?</b> A function-local <code>static</code> in <code>instance()</code>, with copy operations deleted.</li>
+    <li><b>Is Singleton a global variable?</b> It is a controlled global: created on first use and reached through one function.</li>
+    <li><b>What variant of Factory is used?</b> A simple factory class with several creation methods; not Factory Method.</li>
+    <li><b>Why does <code>World</code> not call <code>new</code>?</b> Creation details are in <code>EntityFactory</code>.</li>
+    <li><b>What is Strategy here?</b> <code>WeaponStrategy</code> with Blaster, Bomb and Laser.</li>
+    <li><b>How is a weapon changed?</b> A pointer changes; <code>activeWeapon()</code> returns the Laser while its power-up is active.</li>
+    <li><b>Why not a switch on weapon type?</b> A new weapon is a new class; <code>Game</code> does not change.</li>
+    <li><b>What is Observer here?</b> <code>GameSubject</code> notifies <code>ScoreBoard</code> and <code>SoundEffectsObserver</code>.</li>
+    <li><b>Why not update the score in <code>World</code>?</b> The rule and the display would be mixed; the per-player score is still stored in <code>World</code> for co-op.</li>
+    <li><b>Weakness of Observer here?</b> The event value is an integer; ownership is passed separately.</li>
+    <li><b>How do you add an observer?</b> Implement <code>GameObserver</code> and call <code>registerObserver</code>.</li>
+    <li><b>What is Command?</b> A player action as an object that can be serialised and applied later.</li>
+    <li><b>Which commands exist?</b> Rotate, Thrust, Reverse, Fire and HoldFire.</li>
+    <li><b>Why send commands and not positions?</b> The host decides movement, which prevents a client from changing its own position.</li>
+    <li><b>What does the host do with a bad packet?</b> It rejects frames with more than 64 commands and unknown command kinds.</li>
+    <li><b>What is Facade here?</b> <code>NetworkSession</code>: one interface over sockets, selector, worker thread and packets.</li>
+    <li><b>Why a worker thread?</b> So rendering never waits on the network.</li>
+    <li><b>Which SOLID principle does Strategy support?</b> Open/closed: new weapons do not change existing code.</li>
+    <li><b>Which SOLID principle does Facade support?</b> Interface segregation for the game: the game sees only the operations it needs.</li>
+  </ol>
+
+  <h2>11.3 SOLID and architecture</h2>
+  <ol start="29">
+    <li><b>Single responsibility:</b> <code>World</code> holds rules; <code>Game</code> holds presentation; <code>SoundManager</code> holds audio.</li>
+    <li><b>Open/closed:</b> add a power-up by adding an enum value and rules in <code>PowerUps.h</code>.</li>
+    <li><b>Liskov:</b> any <code>WeaponStrategy</code> can be used where the caller expects one.</li>
+    <li><b>Dependency inversion:</b> <code>World</code> depends on <code>EntityFactory&amp;</code> and <code>GameSubject&amp;</code> references, not on the sound code.</li>
+    <li><b>Why are there two enums for states?</b> <code>GameState</code> is the top-level screen; <code>MpScreen</code> is the multiplayer screen.</li>
+    <li><b>Why is the game loop fixed at 60 FPS?</b> So movement and timers are the same on every machine.</li>
+    <li><b>How are the timers counted?</b> In frames: 60 per second.</li>
+    <li><b>How is the level size chosen?</b> <code>min(3 + 2 × level, 20)</code>.</li>
+  </ol>
+
+  <h2>11.4 Memory and C++ details</h2>
+  <ol start="37">
+    <li><b>Who owns entities?</b> <code>World::entities</code>, a vector of <code>unique_ptr</code>.</li>
+    <li><b>Why the <code>spawned</code> queue?</b> New entities are added after the loop, so the list is not changed while it is read.</li>
+    <li><b>How were leaks checked?</b> A Debug CRT leak report at exit; a deliberate-leak probe confirmed the report works.</li>
+    <li><b>What is a dangling pointer risk here?</b> <code>Animation</code> sprites point at shared textures; textures must outlive them (they are members of <code>Game</code>).</li>
+    <li><b>Why does <code>SoundManager::load</code> keep the first buffer?</b> Replacing it could free a buffer still used by a playing sound.</li>
+  </ol>
+
+  <h2>11.5 Networking and testing</h2>
+  <ol start="42">
+    <li><b>Why TCP and not UDP?</b> Commands and snapshots must arrive in order; TCP guarantees that.</li>
+    <li><b>How is a room code made?</b> Six random characters from an alphabet without 0, O, 1 or I.</li>
+    <li><b>What happens when the room is full?</b> The third connection gets a message and is closed.</li>
+    <li><b>How is a lost connection found?</b> Socket status, or no data for 5 seconds.</li>
+    <li><b>How are tests run without two computers?</b> Two <code>NetworkSession</code> objects on 127.0.0.1 in one test program.</li>
+    <li><b>Why are UI tests flaky?</b> They depend on which window has focus; the scripts report that honestly.</li>
+    <li><b>What is the difference between PASSED and NOT TESTED?</b> PASSED means a test ran and succeeded; NOT TESTED means no test covered it.</li>
+    <li><b>Deployment: what is needed for internet play?</b> A hosting account, a relay server and a two-network test (none done).</li>
+    <li><b>Why are the runtime DLLs shipped?</b> SFML's static build depends on the dynamic C runtime.</li>
+    <li><b>How is integrity checked?</b> SHA-256 of each release file, published next to it.</li>
+  </ol>
+
+  <h2>11.6 Suggested presentation division (proposal)</h2>
+  <p>This division is a proposal for the presentation, not a record of who did what. It can be changed by the team.</p>
+  <table>
+    <tr><th>Member</th><th>Proposed topic</th></tr>
+    <tr><td>Fathy Ahmed (192200211)</td><td>Architecture, World rules, power-ups</td></tr>
+    <tr><td>Abdullah Reda (192200212)</td><td>Design patterns: Singleton, Factory, Strategy</td></tr>
+    <tr><td>Ahmed Ragab (192200247)</td><td>Networking: Command and Facade, multiplayer</td></tr>
+    <tr><td>Mohamed Mohsen (192200233)</td><td>Testing, deployment, standalone release</td></tr>
+  </table>
+</section>
+
+<!-- ============ APPENDIX ============ -->
+<section class="chapter" id="app">
+  <h1>Appendix</h1>
+
+  <h2>A. Diagram index</h2>
+  <table>
+    <tr><th>No.</th><th>Diagram</th><th>Source file</th></tr>
+    <tr><td>1</td><td>Architecture</td><td>01-architecture</td></tr>
+    <tr><td>2</td><td>Game loop</td><td>02-game-loop</td></tr>
+    <tr><td>3</td><td>State machine</td><td>03-state-machine</td></tr>
+    <tr><td>4</td><td>Use case</td><td>04-use-case</td></tr>
+    <tr><td>5–10</td><td>Class diagrams: Singleton, Factory, Strategy, Observer, Command, Facade</td><td>05 to 10</td></tr>
+    <tr><td>11</td><td>Shooting sequence</td><td>11-shooting-sequence</td></tr>
+    <tr><td>12</td><td>Collision sequence</td><td>12-collision-sequence</td></tr>
+    <tr><td>13</td><td>Power-up sequence</td><td>13-powerup-sequence</td></tr>
+    <tr><td>14</td><td>Mystery Box sequence</td><td>14-mystery-box-sequence</td></tr>
+    <tr><td>15</td><td>Multiplayer architecture</td><td>15-multiplayer-architecture</td></tr>
+    <tr><td>16</td><td>Connection sequence</td><td>16-connection-sequence</td></tr>
+    <tr><td>17</td><td>Thread interaction</td><td>17-thread-interaction</td></tr>
+    <tr><td>18</td><td>Deployment</td><td>18-deployment</td></tr>
+    <tr><td>19</td><td>Testing architecture</td><td>19-testing-architecture</td></tr>
+    <tr><td>20</td><td>Build and release pipeline</td><td>20-build-pipeline</td></tr>
+  </table>
+  <p>Each diagram is available as editable Mermaid source (<code>.mmd</code>) and as SVG and PNG in <code>docs/diagrams/v1.1/</code>. The class diagram of the core model from the earlier report is in <code>docs/diagrams/uml-01</code>.</p>
+
+  <h2>B. Source map</h2>
+  <p>See Chapter 4.2. Tests are in <code>ChessForRealThisTime/tests/</code>; build and packaging scripts are in <code>tools/</code>.</p>
+
+  <h2>C. Licenses, references and AI-use disclosure</h2>
+  <ul>
+    <li><b>SFML 3.0.2</b> — zlib/libpng license. Full text in <code>docs/LICENSES/SFML-zlib-license.txt</code>. https://www.sfml-dev.org/license.php</li>
+    <li><b>Microsoft Visual C++ runtime</b> — redistributable under the Visual Studio terms; shipped with the exe.</li>
+    <li><b>Mermaid</b> — used to draw the diagrams (MIT license).</li>
+    <li><b>Gamma, Helm, Johnson, Vlissides</b>, <i>Design Patterns: Elements of Reusable Object-Oriented Software</i> (1994).</li>
+    <li><b>SFML documentation</b>, https://www.sfml-dev.org/documentation/3.0.2/</li>
+    <li><b>Course material</b>: SET412 lectures on the patterns.</li>
+  </ul>
+  <div class="callout"><b>AI-use disclosure.</b> The code, tests, scripts and documents in this repository were written with the help of an AI coding assistant (Claude, by Anthropic) under the supervision of the team. The team reviewed the work, ran the tests and made the decisions. Three commits from earlier sessions carry an automatic co-author trailer naming the assistant; those commits were kept unchanged to preserve the Git history. Later commits do not carry the trailer. No AI-generated images are included.</div>
+  <div class="callout"><b>Team.</b> Fathy Ahmed (192200211) · Abdullah Reda (192200212) · Ahmed Ragab (192200247) · Mohamed Mohsen (192200233). Course SET412, Egyptian Chinese University, Department of Computer Engineering. Instructor Dr. Marwa Ahmed; Teaching Assistant Eng. Rahma Ali.</div>
+</section>
+
+</body>
+</html>

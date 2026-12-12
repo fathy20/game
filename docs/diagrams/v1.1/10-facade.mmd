@@ -1,0 +1,22 @@
+classDiagram
+  class NetworkSession {
+    +hostRoom(port) bool
+    +joinRoom(ip, port, code) bool
+    +send(Packet)
+    +poll(Packet&) bool
+    +leave()
+    +link() Link
+    +role() Role
+    +latencyMs() int
+    -workerLoop()
+  }
+  class Game
+  class WorkerThread
+  class TcpListener
+  class TcpSocket
+  class SocketSelector
+  Game ..> NetworkSession : uses
+  NetworkSession *-- WorkerThread
+  NetworkSession *-- TcpListener
+  NetworkSession *-- TcpSocket
+  NetworkSession ..> SocketSelector : waits with

@@ -1,0 +1,10 @@
+flowchart LR
+  Player((Player)) --> UC1[Play single-player]
+  Player --> UC2[Play co-op over LAN]
+  Player --> UC3[Collect power-ups]
+  Player --> UC4[Open Mystery Box]
+  Player --> UC5[Change sound setting]
+  Host((Host player)) --> UC6[Create room]
+  Guest((Second player)) --> UC7[Join room with code]
+  UC2 -.-> UC6
+  UC2 -.-> UC7

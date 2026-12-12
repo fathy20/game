@@ -1,0 +1,12 @@
+sequenceDiagram
+  participant W as World
+  participant F as EntityFactory
+  participant GI as GiftItem
+  participant R as RNG
+  W->>W: startLevel() on level 5, 10, 15...
+  W->>F: createMysteryBox(x, 0)
+  F-->>W: GiftItem mystery=true
+  W->>GI: ship touches box
+  GI->>R: random index in PowerUpType
+  R-->>W: chosen type
+  W->>W: applyPowerUp(chosen, player)

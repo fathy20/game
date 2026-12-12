@@ -1,0 +1,12 @@
+flowchart TB
+  subgraph Player PC - Windows 10 or 11 x64
+    EXE[Asteroids.exe]
+    VC[MSVCP140 and VCRUNTIME140 DLLs]
+    OS[Windows system fonts and drivers]
+  end
+  subgraph Local network - private profile
+    PEER[Second player PC running Asteroids.exe]
+  end
+  EXE --> VC
+  EXE --> OS
+  EXE <-->|TCP 5555, LocalSubnet| PEER

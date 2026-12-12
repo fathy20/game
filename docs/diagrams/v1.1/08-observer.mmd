@@ -1,0 +1,22 @@
+classDiagram
+  class GameSubject {
+    -vector observers
+    +registerObserver(GameObserver*)
+    +removeObserver(GameObserver*)
+    +notifyObservers(GameEvent, int)
+  }
+  class GameObserver {
+    <<interface>>
+    +onGameEvent(GameEvent, int)
+  }
+  class ScoreBoard {
+    -int score
+    +getScore() int
+    +reset()
+  }
+  class SoundEffectsObserver
+  class World
+  GameSubject o--> GameObserver
+  GameObserver <|.. ScoreBoard
+  GameObserver <|.. SoundEffectsObserver
+  World --> GameSubject : publishes events

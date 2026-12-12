@@ -1,0 +1,13 @@
+stateDiagram-v2
+  [*] --> Menu
+  Menu --> Playing: Single Player (Enter)
+  Menu --> Multiplayer: Multiplayer Co-op
+  Menu --> Settings
+  Menu --> HowToPlay
+  Menu --> About
+  Playing --> Paused: Esc
+  Paused --> Playing: Esc
+  Paused --> Menu: M
+  Playing --> GameOver: last life lost
+  GameOver --> Menu: Enter / Esc
+  Multiplayer --> Playing: host starts round

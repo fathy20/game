@@ -1,0 +1,6 @@
+flowchart LR
+  G[Game thread: render and update] <-->|mutex-protected queues| Q[(outbox and inbox)]
+  Q <--> W[Worker thread: sockets and selector]
+  W -->|ping every 1 s| P[Peer]
+  P -->|pong| W
+  W -->|timeout after 5 s| G

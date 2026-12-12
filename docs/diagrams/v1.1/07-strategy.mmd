@@ -1,0 +1,26 @@
+classDiagram
+  class WeaponStrategy {
+    <<interface>>
+    +fire(World&) void
+    +name() string
+  }
+  class BlasterWeapon {
+    +fire(World&)
+    +name()
+  }
+  class BombWeapon {
+    +fire(World&)
+    +name()
+  }
+  class LaserWeapon {
+    +fire(World&)
+    +name()
+  }
+  class Game {
+    -WeaponStrategy* weapon
+    +activeWeapon() WeaponStrategy*
+  }
+  WeaponStrategy <|.. BlasterWeapon
+  WeaponStrategy <|.. BombWeapon
+  WeaponStrategy <|.. LaserWeapon
+  Game o--> WeaponStrategy : selects

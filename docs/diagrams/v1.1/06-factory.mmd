@@ -1,0 +1,28 @@
+classDiagram
+  class EntityFactory {
+    -SpriteSet sprites
+    +createPlayer(index) unique_ptr~Player~
+    +createBigAsteroid(x, y) unique_ptr~Entity~
+    +createSmallAsteroid(x, y) unique_ptr~Entity~
+    +createBullet(Player) unique_ptr~Entity~
+    +createExplosion(x, y, shipBlast) unique_ptr~Entity~
+    +createGift(x, y, PowerUpType) unique_ptr~Entity~
+    +createMysteryBox(x, y) unique_ptr~Entity~
+    +shipAnimation(thrusting) Animation*
+  }
+  class Entity { <<abstract>> }
+  class Player
+  class Asteroid
+  class Bullet
+  class Explosion
+  class GiftItem
+  EntityFactory ..> Player : creates
+  EntityFactory ..> Asteroid : creates
+  EntityFactory ..> Bullet : creates
+  EntityFactory ..> Explosion : creates
+  EntityFactory ..> GiftItem : creates
+  Entity <|-- Player
+  Entity <|-- Asteroid
+  Entity <|-- Bullet
+  Entity <|-- Explosion
+  Entity <|-- GiftItem

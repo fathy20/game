@@ -1,0 +1,12 @@
+sequenceDiagram
+  participant W as World
+  participant B as Bullet
+  participant A as Asteroid
+  participant O as GameSubject
+  participant SB as ScoreBoard
+  W->>B: update() moves bullet
+  W->>W: resolveBulletHits()
+  W->>A: isCollide(bullet, asteroid)
+  W->>W: destroyAsteroid(asteroid, split, owner)
+  W->>O: notifyObservers(AsteroidDestroyed, points)
+  O->>SB: onGameEvent adds points
