@@ -84,6 +84,7 @@ public:
         case GameEvent::ShipHit:           audio.play("crash"); break;
         case GameEvent::BombDetonated:     audio.play("bomb");  break;
         case GameEvent::LevelUp:           audio.play("levelup"); break;
+        case GameEvent::GiftCollected:     audio.play("levelup"); break;   // reuses the level-up sound
         }
     }
 };

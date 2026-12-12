@@ -198,6 +198,12 @@ Game::HudText Game::buildHud() const
     hud.weapon = "Weapon: " + weapon->name() + "   (Esc = pause)";
     if (bannerFrames > 0) hud.banner = "Level " + std::to_string(world.getLevel());
     if (hintFrames > 0) hud.hint = "No bombs left!";
+
+    // Active gifts, with seconds left (shown only while active).
+    auto seconds = [](int frames) { return std::to_string((frames + 59) / 60) + "s"; };
+    if (world.getShieldFrames() > 0) hud.effects += "Shield " + seconds(world.getShieldFrames()) + "   ";
+    if (world.getSpreadFrames() > 0) hud.effects += "Spread " + seconds(world.getSpreadFrames()) + "   ";
+    if (world.getSlowFrames() > 0)   hud.effects += "Slow " + seconds(world.getSlowFrames());
     return hud;
 }
 
@@ -208,6 +214,8 @@ void Game::drawHud()
     drawText(hud.level, 24, Vector2f(20.f, 45.f), Color::White);
     drawText(hud.bombs, 24, Vector2f(20.f, 75.f), Color::White);
     drawText(hud.weapon, 18, Vector2f(20.f, H - 35.f), Color(200, 200, 200));
+    if (!hud.effects.empty())
+        drawText(hud.effects, 22, Vector2f(20.f, 105.f), Color(120, 220, 255));
 
     if (!hud.banner.empty())
         drawText(hud.banner, 60, Vector2f(W / 2.f, H / 3.f), Color::Yellow, true);

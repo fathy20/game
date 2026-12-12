@@ -32,7 +32,7 @@ private:
     void render();
     void drawMenu();
     // The text shown on screen, built separately from drawing so tests can check it.
-    struct HudText { std::string score, level, bombs, weapon, banner, hint; };
+    struct HudText { std::string score, level, bombs, weapon, banner, hint, effects; };
     HudText buildHud() const;
     void drawHud();
     void drawPauseOverlay();

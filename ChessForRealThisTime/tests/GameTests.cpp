@@ -743,7 +743,7 @@ static void test_stress_world_random_play()
     WorldFixture f;
     int checksBefore = g_checksFailed;
     int levelsSeen = 0;
-    int bombsUsed = 0, shots = 0, shipHits = 0;
+    int bombsUsed = 0, shots = 0, shipHits = 0, giftFrames = 0;
     int lastScore = 0;
 
     for (int cycle = 0; cycle < 60; ++cycle)
@@ -775,6 +775,7 @@ static void test_stress_world_random_play()
             // Rocks from a level are capped at 20; splits add a few more, so allow headroom.
             CHECK(countAlive(f.world, EntityKind::Asteroid) < 200);
 
+            if (countAlive(f.world, EntityKind::Gift) > 0) ++giftFrames;
             lastScore = f.board.getScore();
             if (f.world.getLevel() != lastLevel) { ++levelsSeen; lastLevel = f.world.getLevel(); }
         }
@@ -787,6 +788,7 @@ static void test_stress_world_random_play()
     CHECK(levelsSeen > 0);
     CHECK(shots > 0);
     CHECK(bombsUsed > 0);
+    CHECK(giftFrames > 0);   // gifts were dropped and were on screen during play
     CHECK(g_checksFailed == checksBefore);
 }
 
@@ -821,6 +823,116 @@ static void test_stress_game_restarts()
     }
     std::cout << "      restarts: " << starts << "\n";
     CHECK(g.window.isOpen());
+}
+
+// ---------------------------------------------------------------- tests: gifts (power-ups)
+
+static void placeGift(World& w, WorldFixture& f, float x, float y, int type)
+{
+    auto gift = f.assets.factory->createGift(x, y, type);
+    gift->x = x;
+    gift->y = y;
+    addEntity(w, std::move(gift));
+}
+
+static void test_gift_falls_and_leaves_screen()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeGift(f.world, f, 100.f, 100.f, 0);
+    f.world.update();
+    CHECK(countAlive(f.world, EntityKind::Gift) == 1);
+    for (auto& e : WorldTestAccess::entities(f.world))
+        if (e->kind == EntityKind::Gift) CHECK(std::fabs(e->y - (100.f + GIFT_FALL_SPEED)) < 1e-3f);
+
+    clearWorld(f.world);
+    placeGift(f.world, f, 100.f, H - 1.f, 0);
+    f.world.update();
+    CHECK(countAlive(f.world, EntityKind::Gift) == 0);
+}
+
+static void test_gift_pickup_starts_shield_and_reports()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeGift(f.world, f, W / 2.f, H / 2.f, 0);   // on the ship
+    f.world.update();
+    CHECK(f.world.getShieldFrames() == GIFT_EFFECT_FRAMES);
+    CHECK(countAlive(f.world, EntityKind::Gift) == 0);
+    CHECK(f.rec.count(GameEvent::GiftCollected) == 1);
+}
+
+static void test_shield_absorbs_one_ship_hit()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeGift(f.world, f, W / 2.f, H / 2.f, 0);
+    f.world.update();                              // shield on
+
+    f.world.getShip().x = 100.f;
+    f.world.getShip().y = 100.f;
+    addEntity(f.world, f.assets.factory->createBigAsteroid(100.f, 100.f));
+    f.world.update();
+
+    CHECK(f.rec.count(GameEvent::ShipHit) == 0);   // no crash event
+    CHECK(std::fabs(f.world.getShip().x - 100.f) < 1.f);   // ship was not reset to the centre
+    CHECK(f.world.getShieldFrames() == 0);          // used up
+}
+
+static void test_spread_gift_fires_three_bullets()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeGift(f.world, f, W / 2.f, H / 2.f, 1);
+    f.world.update();
+    CHECK(f.world.getSpreadFrames() == GIFT_EFFECT_FRAMES);
+
+    float base = f.world.getShip().angle;
+    f.world.fireBullet();
+    auto& queued = WorldTestAccess::spawned(f.world);
+    CHECK(queued.size() == 3);
+    if (queued.size() == 3)
+    {
+        CHECK(std::fabs(queued[0]->angle - (base - SPREAD_ANGLE)) < 1e-3f);
+        CHECK(std::fabs(queued[1]->angle - base) < 1e-3f);
+        CHECK(std::fabs(queued[2]->angle - (base + SPREAD_ANGLE)) < 1e-3f);
+    }
+}
+
+static void test_slow_gift_slows_asteroids_only()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeGift(f.world, f, W / 2.f, H / 2.f, 2);
+    f.world.update();
+    CHECK(f.world.getSlowFrames() == SLOW_EFFECT_FRAMES);
+
+    auto rock = f.assets.factory->createBigAsteroid(300.f, 300.f);
+    rock->dx = 4.f;
+    rock->dy = 0.f;
+    addEntity(f.world, std::move(rock));
+    float before = 300.f;
+    f.world.update();
+    for (auto& e : WorldTestAccess::entities(f.world))
+        if (e->kind == EntityKind::Asteroid && std::fabs(e->y - 300.f) < 1e-3f)
+            CHECK(std::fabs(e->x - (before + 4.f * SLOW_SCALE)) < 1e-3f);
+}
+
+static void test_hud_lists_active_gift()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    CHECK(GameTestAccess::hud(g.game).effects.empty());
+
+    Assets a;
+    addEntity(GameTestAccess::world(g.game), a.factory->createGift(W / 2.f, H / 2.f, 0));
+    GameTestAccess::update(g.game);
+    CHECK(GameTestAccess::hud(g.game).effects.find("Shield") != std::string::npos);
 }
 
 // ---------------------------------------------------------------- runner
@@ -889,6 +1001,12 @@ int main()
         { "Sound: real playback starts and ends", test_sound_playback_starts_and_ends },
         { "HUD: score, bombs, level, weapon text", test_hud_text_values },
         { "HUD: level banner expires and returns", test_hud_banner_expires_and_returns_on_new_level },
+        { "Gift: falls and leaves the screen", test_gift_falls_and_leaves_screen },
+        { "Gift: pickup starts shield and reports", test_gift_pickup_starts_shield_and_reports },
+        { "Gift: shield absorbs one ship hit", test_shield_absorbs_one_ship_hit },
+        { "Gift: spread shot fires three bullets", test_spread_gift_fires_three_bullets },
+        { "Gift: slow motion slows asteroids only", test_slow_gift_slows_asteroids_only },
+        { "Gift: HUD lists the active gift", test_hud_lists_active_gift },
         { "Stress: random play, invariants every frame", test_stress_world_random_play },
         { "Stress: 200 start/pause/menu restarts", test_stress_game_restarts },
     };

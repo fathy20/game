@@ -1,6 +1,6 @@
 # Asteroids – Test Report
 
-Team: Fathy Ahmed (192200211), Abdullah Reda (192200212)
+Team: Fathy Ahmed (192200211), Abdullah Reda (192200212), Ahmed Ragab (192200247), Mohamed Mohsen (192200233)
 
 A feature is **PASS** only when a test ran and passed. **FAIL** means a test ran and failed. **NOT TESTED** means no test covered it in the runs listed below. Nothing is marked PASS on an assumption.
 
@@ -8,7 +8,7 @@ A feature is **PASS** only when a test ran and passed. **FAIL** means a test ran
 
 | Suite | File | What it does | Run |
 |---|---|---|---|
-| Logic tests (33) | `ChessForRealThisTime/tests/GameTests.cpp` | Rules, physics, patterns, sound mapping, Game menu/pause/input handlers, HUD text, two stress tests, real audio playback. No OS keyboard. Debug CRT leak check at exit. | `tests\run_tests.ps1` |
+| Logic tests (39) | `ChessForRealThisTime/tests/GameTests.cpp` | Rules, physics, patterns, sound mapping, Game menu/pause/input handlers, HUD text, two stress tests, real audio playback. No OS keyboard. Debug CRT leak check at exit. | `tests\run_tests.ps1` |
 | UI smoke (7) | `tests/ui_smoke.ps1` | Starts the real exe, sends keys as scan codes, compares screenshots: menu, play, pause freeze, resume, M to menu, Exit. | `tests\ui_smoke.ps1 [-ExePath ...] [-WorkingDir ...]` |
 | UI gameplay (8) | `tests/ui_gameplay.ps1` | Same key method. Reads the HUD with the Windows OCR engine, checks the yellow level banner in pixels, checks ship pixels for Left/Right rotation, bomb and level change, exit. | `tests\ui_gameplay.ps1 [-ExePath ...] [-WorkingDir ...]` |
 
@@ -18,7 +18,7 @@ Keys are sent as hardware scan codes, so results do not depend on the keyboard l
 
 | Run | Build | Working directory | Result |
 |---|---|---|---|
-| Logic tests | Debug x64 | project folder | **33 PASS, 0 FAIL, 0 NOT TESTED** |
+| Logic tests | Debug x64 | project folder | **39 PASS, 0 FAIL, 0 NOT TESTED** (includes 6 gift tests) |
 | UI smoke | Debug x64 | %TEMP% | **7 PASS, 0 FAIL** |
 | UI smoke | Release x64 (copied package folder) | C:\ | **7 PASS, 0 FAIL** |
 | UI gameplay | Debug x64 | %TEMP% | **8 PASS, 0 FAIL** |
@@ -121,3 +121,10 @@ Logic test summary in the last run: `stress: shots=21754 bombs=1749 levelChanges
 - Audible sound and a clean-PC test of the package were not verified (see the NOT TESTED rows).
 - The ship has no lives or game-over screen (not in the course requirements).
 - The packaged ZIP is not committed to Git; it is built by `tools\package.ps1` into `release\`.
+
+
+## Gift (power-up) tests added
+
+Gift tests check: falling and leaving the screen, pickup, shield absorbing one hit, spread shot (three bullets, 12 degrees apart), slow motion (asteroids only), and the HUD listing the active gift. The stress test also checks that gifts appear during random play. The on-screen look of gifts was not tested.
+
+UI runs: the first run after this change had 2 failures (M-to-menu screenshot check and one OCR read 'Bpmbs' for 'Bombs'). A second run of the same scripts passed all checks. These checks depend on screen state, so a result from one run is not a guaranteed pass.

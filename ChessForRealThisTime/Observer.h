@@ -4,7 +4,7 @@
 
 // Observer pattern: the game world publishes events, and any number of
 // observers (score, sound, ...) react without the world knowing them.
-enum class GameEvent { BulletFired, AsteroidDestroyed, ShipHit, BombDetonated, LevelUp };
+enum class GameEvent { BulletFired, AsteroidDestroyed, ShipHit, BombDetonated, LevelUp, GiftCollected };
 
 class GameObserver
 {

@@ -51,6 +51,14 @@ public:
         return b;
     }
 
+    std::unique_ptr<Entity> createGift(float x, float y, int type) const
+    {
+        auto g = std::make_unique<GiftItem>();
+        g->settings(nullptr, x, y, 0.f, GIFT_RADIUS);   // gifts have no sprite sheet
+        g->type = type;
+        return g;
+    }
+
     std::unique_ptr<Entity> createExplosion(float x, float y, bool shipBlast) const
     {
         auto e = std::make_unique<Explosion>();

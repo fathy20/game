@@ -6,6 +6,8 @@
 |---|---|
 | Fathy Ahmed | 192200211 |
 | Abdullah Reda | 192200212 |
+| Ahmed Ragab | 192200247 |
+| Mohamed Mohsen | 192200233 |
 
 **Language / libraries:** C++17, SFML 3.0.2
 **Build:** open `ChessForRealThisTime.sln` in Visual Studio (Debug | x64) and press F5.

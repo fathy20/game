@@ -38,7 +38,7 @@ public:
     }
 };
 
-enum class EntityKind { Asteroid, Bullet, Explosion, Player };
+enum class EntityKind { Asteroid, Bullet, Explosion, Player, Gift };
 
 inline void wrapPosition(float& x, float& y)
 {
@@ -69,6 +69,8 @@ public:
         R = radius;
     }
 
+    float speedScale = 1.f;   // 1 = normal speed; the slow-motion gift lowers it
+
     virtual void update() {}
 
     virtual void draw(RenderWindow& app) const
@@ -90,9 +92,36 @@ public:
 
     void update() override
     {
-        x += dx;
-        y += dy;
+        x += dx * speedScale;
+        y += dy * speedScale;
         wrapPosition(x, y);
+    }
+};
+
+// A gift (power-up) that falls straight down. It has no sprite sheet; it is drawn as a
+// coloured disc. type: 0 = shield, 1 = spread shot, 2 = slow motion.
+class GiftItem : public Entity
+{
+public:
+    int type = 0;
+
+    GiftItem() : Entity(EntityKind::Gift) {}
+
+    void update() override
+    {
+        y += GIFT_FALL_SPEED;
+        if (y > H) life = false;
+    }
+
+    void draw(RenderWindow& app) const override
+    {
+        CircleShape disc(R);
+        disc.setOrigin(Vector2f(R, R));
+        disc.setPosition(Vector2f(x, y));
+        disc.setFillColor(type == 0 ? Color(80, 200, 255)
+                        : type == 1 ? Color(255, 150, 40)
+                                    : Color(190, 110, 255));
+        app.draw(disc);
     }
 };
 
