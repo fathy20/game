@@ -136,6 +136,7 @@ void Game::update()
     if (Keyboard::isKeyPressed(Keyboard::Key::Right)) ship.angle += 3;
     if (Keyboard::isKeyPressed(Keyboard::Key::Left))  ship.angle -= 3;
     ship.thrust = Keyboard::isKeyPressed(Keyboard::Key::Up);
+    ship.reverse = Keyboard::isKeyPressed(Keyboard::Key::Down);
 
     world.update();
 

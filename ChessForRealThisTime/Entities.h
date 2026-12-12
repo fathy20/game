@@ -166,7 +166,8 @@ public:
 class Player : public Entity
 {
 public:
-    bool thrust = false;
+    bool thrust = false;    // Up: push forward
+    bool reverse = false;   // Down: push backward (reverse thrust)
 
     Player() : Entity(EntityKind::Player) {}
 
@@ -177,7 +178,13 @@ public:
             dx += std::cos(angle * DEGTORAD) * 0.2f;
             dy += std::sin(angle * DEGTORAD) * 0.2f;
         }
-        else
+        if (reverse)
+        {
+            // Reverse thrust is weaker than forward thrust and pushes opposite to the nose.
+            dx -= std::cos(angle * DEGTORAD) * 0.12f;
+            dy -= std::sin(angle * DEGTORAD) * 0.12f;
+        }
+        if (!thrust && !reverse)
         {
             dx *= 0.99f;
             dy *= 0.99f;

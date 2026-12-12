@@ -29,7 +29,8 @@
 | Up / Down, Enter | Menu: move the selection, choose (Start Game / Exit) |
 | Esc (menu) | Quit |
 | Left / Right | Rotate the ship |
-| Up | Thrust |
+| Up | Thrust forward |
+| Down | Reverse thrust (move backward, weaker than Up) |
 | Space | Fire the current weapon |
 | 1 | Blaster (default) |
 | 2 | Bomb weapon: Space destroys every asteroid on screen |

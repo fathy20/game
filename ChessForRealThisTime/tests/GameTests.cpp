@@ -365,6 +365,25 @@ static void test_physics_ship_thrust_drag_and_speed_cap()
     CHECK(std::fabs(ship->dx - 15.f) < 1e-3f);   // clamped to max speed 15
 }
 
+static void test_physics_reverse_thrust_moves_backward()
+{
+    Assets a;
+    auto ship = a.factory->createPlayer();
+    ship->angle = 0.f;            // nose points right
+    ship->reverse = true;
+    ship->update();
+    CHECK(std::fabs(ship->dx + 0.12f) < 1e-4f);   // pushed left, opposite the nose
+    CHECK(std::fabs(ship->dy) < 1e-4f);
+
+    ship->reverse = false;
+    ship->angle = 90.f;           // nose points down
+    ship->dx = 0.f;
+    ship->dy = 0.f;
+    ship->reverse = true;
+    ship->update();
+    CHECK(ship->dy < 0.f);        // reverse from a downward nose pushes up
+}
+
 static void test_physics_collision_boundary()
 {
     Assets a;
@@ -980,6 +999,7 @@ int main()
         { "Physics: bullet movement and expiry", test_physics_bullet_moves_along_angle_and_expires },
         { "Physics: asteroid edge wrap", test_physics_asteroid_wraps_at_edge },
         { "Physics: thrust, drag, speed cap", test_physics_ship_thrust_drag_and_speed_cap },
+        { "Physics: reverse thrust moves backward", test_physics_reverse_thrust_moves_backward },
         { "Physics: collision boundary", test_physics_collision_boundary },
         { "World: new game setup", test_world_new_game_setup },
         { "World: bullet kill scores and splits", test_world_bullet_destroys_big_asteroid_scores_and_splits },
