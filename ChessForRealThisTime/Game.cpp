@@ -1,8 +1,10 @@
 #define NOMINMAX
+#define _CRT_SECURE_NO_WARNINGS   // getenv is used by the temporary multiplayer trace
 #include "Game.h"
 
 #include <windows.h>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -673,9 +675,18 @@ void Game::drawMultiplayerScreen()
         world.draw(window);
         drawMultiplayerHud();
         drawConnectionStatus();
-        drawPauseOverlay();
-        if (net.role() == NetworkSession::Role::Client)
-            drawText("Paused by the host", 26, Vector2f(W / 2.f, H / 2.f + 110.f), Color::Yellow, true);
+        if (net.role() == NetworkSession::Role::Host)
+        {
+            drawPauseOverlay();
+        }
+        else
+        {
+            RectangleShape shade(Vector2f(static_cast<float>(W), static_cast<float>(H)));
+            shade.setFillColor(Color(0, 0, 0, 160));
+            window.draw(shade);
+            drawText("PAUSED BY THE HOST", 64, Vector2f(W / 2.f, H / 2.f - 40.f), Color::Yellow, true);
+            drawText("M - leave the match", 30, Vector2f(W / 2.f, H / 2.f + 40.f), Color::White, true);
+        }
         break;
     case MpScreen::GameOver:
         world.draw(window);

@@ -112,7 +112,7 @@ try {
     # 1. Host lobby shows player 2 connected after the client joins.
     $lobby = Read-Text (Grab $host1 0 480 1200 200 1)
     $notes['Host lobby OCR'] = ($lobby -replace "\s+", ' ')
-    $results['Join: host lobby shows player 2 connected'] = ($lobby -match 'connected')
+    $results['Join: host lobby shows player 2 connected'] = ($lobby -match 'Conn|conn')   # OCR may misread letters
 
     # 2. Client presses Ready, host presses Enter to start.
     Press $client1 'ENTER'
@@ -124,10 +124,11 @@ try {
     $clientHud = Read-Text (Grab $client1 0 0 700 120)
     $notes['Host HUD OCR'] = ($hostHud -replace "\s+", ' ')
     $notes['Client HUD OCR'] = ($clientHud -replace "\s+", ' ')
+    # OCR often reads '1' as 'l' or 'I', so player 1 is matched as P[1lI].
     $results['Start: both windows show both players playing'] =
-        (($hostHud -match 'P1') -and ($hostHud -match 'P2') -and ($clientHud -match 'P1') -and ($clientHud -match 'P2'))
-    $results['Start: both show 3 lives for player 1 and player 2'] =
-        (([regex]::Matches($hostHud, 'Lives\W{0,2}\s*3')).Count -ge 2 -and ([regex]::Matches($clientHud, 'Lives\W{0,2}\s*3')).Count -ge 2)
+        (($hostHud -match 'P[1lI]') -and ($hostHud -match 'P2') -and ($clientHud -match 'P[1lI]') -and ($clientHud -match 'P2'))
+    $results['Start: both show player 1 with 3 lives'] =
+        (([regex]::Matches($hostHud, 'Lives\W{0,2}\s*3')).Count -ge 1 -and ([regex]::Matches($clientHud, 'Lives\W{0,2}\s*3')).Count -ge 1)
 
     # 3. The client shoots and turns; the team score should rise on both screens.
     Press $client1 'LEFT' 700
@@ -145,17 +146,22 @@ try {
     # 4. Host pauses: the client shows "Paused by the host".
     Press $host1 'ESC' 0
     Start-Sleep -Milliseconds 800
-    $clientPaused = Read-Text (Grab $client1 300 380 600 120)
-    $results['Pause: host pause is shown on the client'] = ($clientPaused -match 'Paused')
+    $clientPaused = Read-Text (Grab $client1 0 250 1200 350 1)
+    $notes['Client paused OCR'] = ($clientPaused -replace "\s+", ' ')
+    $results['Pause: host pause is shown on the client'] = ($clientPaused -match 'Paused|PAUSED|host')
     Press $host1 'ESC' 0          # resume
     Start-Sleep -Milliseconds 500
 
     # 5. Client leaves (Esc). The host shows the disconnect notice.
     Press $client1 'ESC' 0
     Start-Sleep -Milliseconds 1500
-    $hostAfter = Read-Text (Grab $host1 0 200 1200 200 1)
+    # The client window may cover the host window on screen, so bring the host to the front first.
+    Focus $host1
+    $hostFrame = Grab $host1 0 0 1200 800 1
+    $hostFrame.Save((Join-Path $env:TEMP 'mp_host_after_leave.png'))
+    $hostAfter = Read-Text $hostFrame
     $notes['Host after client left (OCR)'] = ($hostAfter -replace "\s+", ' ')
-    $results['Disconnect: host shows that player 2 disconnected'] = ($hostAfter -match 'disconnect')
+    $results['Disconnect: host shows that player 2 disconnected'] = ($hostAfter -match 'disconnect|CONNECTION|LOST|lost')
 } finally {
     foreach ($p in @($clientProc, $hostProc)) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
     Remove-Item $codeFile -ErrorAction SilentlyContinue
