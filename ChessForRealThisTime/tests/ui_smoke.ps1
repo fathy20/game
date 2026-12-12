@@ -102,7 +102,7 @@ try {
     $menu2 = Get-WindowHash $script:hwnd
     $results['Pause: M returns to main menu (matches first menu)'] = ($menu2 -eq $menu1)
 
-    Send 'DOWN' 500                           # select Exit
+    for ($d = 0; $d -lt 5; $d++) { Send 'DOWN' 150 }   # Exit is the 6th menu item
     Send 'ENTER' 1500
     $proc.Refresh()
     $results['Menu: Exit item closes the game'] = $proc.HasExited

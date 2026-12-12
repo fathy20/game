@@ -24,7 +24,10 @@ static bool useExeFolderAsWorkingDirectory()
     return !ec;
 }
 
-int main()
+// Optional start arguments (used by the two-instance multiplayer test; players normally use the menu):
+//   --host <code-file>          open a multiplayer room and write its code to <code-file>
+//   --join <ip> <room-code>     join a room on port 5555 with this IP and code
+int main(int argc, char* argv[])
 {
     if (!useExeFolderAsWorkingDirectory())
         std::cerr << "Asteroids: could not set the working directory to the exe folder.\n";
@@ -35,6 +38,16 @@ int main()
     app.setFramerateLimit(60);
 
     Game game(app);
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string arg = argv[i];
+        if (arg == "--host" && i + 1 < argc) game.autoHost(argv[++i]);
+        else if (arg == "--join" && i + 2 < argc)
+        {
+            game.autoJoin(argv[i + 1], net::DEFAULT_PORT, argv[i + 2]);
+            i += 2;
+        }
+    }
     game.run();
 
     return 0;

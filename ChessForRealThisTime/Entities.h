@@ -71,6 +71,7 @@ public:
     }
 
     float speedScale = 1.f;   // 1 = normal speed; the slow-motion gift lowers it
+    int owner = 0;            // index of the player who fired / owns this entity (0 or 1)
 
     virtual void update() {}
 
@@ -235,6 +236,7 @@ class Explosion : public Entity
 {
 public:
     float age = 0.f;
+    bool shipBlast = false;   // true for the big explosion when a ship is destroyed
 
     Explosion() : Entity(EntityKind::Explosion) {}
 
@@ -258,6 +260,16 @@ public:
     bool thrust = false;    // Up: push forward
     bool reverse = false;   // Down: push backward (reverse thrust)
     bool speedBoost = false;   // set by World while the Speed Boost power-up is active
+    int index = 0;             // 0 = Player 1 (cyan), 1 = Player 2 (orange)
+    bool active = true;        // false while the player is a spectator (out of lives)
+
+    // Tint the shared ship sprite per player before drawing.
+    void draw(RenderWindow& app) const override
+    {
+        if (!active) return;
+        anim->sprite->setColor(index == 0 ? Color(90, 230, 255) : Color(255, 150, 40));
+        Entity::draw(app);
+    }
 
     Player() : Entity(EntityKind::Player) {}
 

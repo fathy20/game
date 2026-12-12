@@ -20,8 +20,8 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $build = "call `"$vcvars`" >nul && cd /d `"$project`" && " +
          "cl /nologo /EHsc /std:c++17 /MDd /D_DEBUG /Zi /I`"$solution\include`" /I. " +
          "/Fe:tests\out\GameTests.exe /Fo:tests\out\ /Fd:tests\out\ " +
-         "tests\GameTests.cpp Game.cpp " +
-         "/link /LIBPATH:`"$solution\lib`" sfml-graphics-d.lib sfml-window-d.lib sfml-system-d.lib sfml-audio-d.lib sfml-network-d.lib"
+         "tests\GameTests.cpp Game.cpp Network.cpp " +
+         "/link /LIBPATH:`"$solution\lib`" sfml-graphics-d.lib sfml-window-d.lib sfml-system-d.lib sfml-audio-d.lib sfml-network-d.lib user32.lib"
 
 cmd /c $build
 if ($LASTEXITCODE -ne 0) { throw "Build failed (exit $LASTEXITCODE)." }

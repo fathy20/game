@@ -44,8 +44,12 @@ public:
     std::string lastPlayed;
     int playCount = 0;
 
+    // Settings screen: sound on/off. When off, play() does nothing.
+    inline static bool enabled = true;
+
     void play(const std::string& name)
     {
+        if (!enabled) return;
         // Drop sounds that already finished, then start a new voice.
         playing.erase(std::remove_if(playing.begin(), playing.end(),
                           [](const std::unique_ptr<Sound>& s) {

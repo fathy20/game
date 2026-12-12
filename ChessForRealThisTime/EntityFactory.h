@@ -23,10 +23,13 @@ class EntityFactory
 public:
     explicit EntityFactory(SpriteSet s) : sprites(s) {}
 
-    std::unique_ptr<Player> createPlayer() const
+    // Player 0 starts left of centre, player 1 right of centre (one player: centre).
+    std::unique_ptr<Player> createPlayer(int index = 0) const
     {
         auto p = std::make_unique<Player>();
-        p->settings(sprites.ship, W / 2.f, H / 2.f, 0.f, SHIP_RADIUS);
+        float x = W / 2.f + (index == 0 ? -60.f : 60.f);
+        p->settings(sprites.ship, x, H / 2.f, 0.f, SHIP_RADIUS);
+        p->index = index;
         return p;
     }
 
@@ -73,6 +76,7 @@ public:
     {
         auto e = std::make_unique<Explosion>();
         e->settings(shipBlast ? sprites.shipExplosion : sprites.explosion, x, y);
+        e->shipBlast = shipBlast;
         return e;
     }
 
