@@ -33,6 +33,8 @@ struct WorldTestAccess
     static auto& spawned(World& w) { return w.spawned; }
     static void setLevel(World& w, int l) { w.level = l; }
     static void setBombs(World& w, int b) { w.bombs = b; }
+    static void setLives(World& w, int n) { w.lives = n; }
+    static void setGameOver(World& w, bool v) { w.gameOver = v; }
     static void startLevel(World& w) { w.startLevel(); }
 };
 
@@ -844,9 +846,9 @@ static void test_stress_game_restarts()
     CHECK(g.window.isOpen());
 }
 
-// ---------------------------------------------------------------- tests: gifts (power-ups)
+// ---------------------------------------------------------------- tests: power-ups (gifts, Mystery Box)
 
-static void placeGift(World& w, WorldFixture& f, float x, float y, int type)
+static void placePowerUp(World& w, WorldFixture& f, float x, float y, PowerUpType type)
 {
     auto gift = f.assets.factory->createGift(x, y, type);
     gift->x = x;
@@ -854,62 +856,109 @@ static void placeGift(World& w, WorldFixture& f, float x, float y, int type)
     addEntity(w, std::move(gift));
 }
 
-static void test_gift_falls_and_leaves_screen()
+static void placeOnShip(WorldFixture& f, PowerUpType type)
+{
+    placePowerUp(f.world, f, W / 2.f, H / 2.f, type);   // ship sits at the centre
+    f.world.update();                                    // pickup happens during the update
+}
+
+static void test_powerup_falls_leaves_screen()
 {
     WorldFixture f;
     f.world.newGame();
     clearWorld(f.world);
-    placeGift(f.world, f, 100.f, 100.f, 0);
+    placePowerUp(f.world, f, 100.f, 100.f, PowerUpType::Shield);
     f.world.update();
     CHECK(countAlive(f.world, EntityKind::Gift) == 1);
     for (auto& e : WorldTestAccess::entities(f.world))
         if (e->kind == EntityKind::Gift) CHECK(std::fabs(e->y - (100.f + GIFT_FALL_SPEED)) < 1e-3f);
 
     clearWorld(f.world);
-    placeGift(f.world, f, 100.f, H - 1.f, 0);
+    placePowerUp(f.world, f, 100.f, H - 1.f, PowerUpType::Shield);
     f.world.update();
     CHECK(countAlive(f.world, EntityKind::Gift) == 0);
 }
 
-static void test_gift_pickup_starts_shield_and_reports()
+static void test_uncollected_powerup_expires_after_twelve_seconds()
 {
-    WorldFixture f;
-    f.world.newGame();
-    clearWorld(f.world);
-    placeGift(f.world, f, W / 2.f, H / 2.f, 0);   // on the ship
-    f.world.update();
-    CHECK(f.world.getShieldFrames() == GIFT_EFFECT_FRAMES);
-    CHECK(countAlive(f.world, EntityKind::Gift) == 0);
-    CHECK(f.rec.count(GameEvent::GiftCollected) == 1);
+    GiftItem g;
+    CHECK(POWERUP_LIFETIME_FRAMES == 12 * 60);
+    for (int i = 0; i < POWERUP_LIFETIME_FRAMES - 1; ++i) { g.y = 100.f; g.update(); }
+    CHECK(g.life);
+    g.y = 100.f;
+    g.update();
+    CHECK(!g.life);
 }
 
-static void test_shield_absorbs_one_ship_hit()
+static void test_powerup_flashes_before_expiry()
 {
-    WorldFixture f;
-    f.world.newGame();
-    clearWorld(f.world);
-    placeGift(f.world, f, W / 2.f, H / 2.f, 0);
-    f.world.update();                              // shield on
-
-    f.world.getShip().x = 100.f;
-    f.world.getShip().y = 100.f;
-    addEntity(f.world, f.assets.factory->createBigAsteroid(100.f, 100.f));
-    f.world.update();
-
-    CHECK(f.rec.count(GameEvent::ShipHit) == 0);   // no crash event
-    CHECK(std::fabs(f.world.getShip().x - 100.f) < 1.f);   // ship was not reset to the centre
-    CHECK(f.world.getShieldFrames() == 0);          // used up
+    GiftItem g;
+    bool flashedEarly = false;
+    for (int i = 0; i < POWERUP_LIFETIME_FRAMES - POWERUP_FLASH_FRAMES - 1; ++i) { g.y = 100.f; g.update(); }
+    CHECK(!g.flashing());               // not yet in the warning window
+    for (int i = 0; i < POWERUP_FLASH_FRAMES; ++i)
+    {
+        g.y = 100.f;
+        g.update();
+        if (g.flashing()) flashedEarly = true;
+    }
+    CHECK(flashedEarly);                // blinks during the last 3 seconds
 }
 
-static void test_spread_gift_fires_three_bullets()
+static void test_timed_powerup_lasts_its_duration_then_ends()
 {
     WorldFixture f;
     f.world.newGame();
     clearWorld(f.world);
-    placeGift(f.world, f, W / 2.f, H / 2.f, 1);
+    placeOnShip(f, PowerUpType::Shield);
+    CHECK(f.world.isActive(PowerUpType::Shield));
+    CHECK(f.world.timerOf(PowerUpType::Shield) == powerUpDurationFrames(PowerUpType::Shield) - 0);
+    for (int i = 0; i < powerUpDurationFrames(PowerUpType::Shield) - 1; ++i) f.world.update();
+    CHECK(f.world.isActive(PowerUpType::Shield));
     f.world.update();
-    CHECK(f.world.getSpreadFrames() == GIFT_EFFECT_FRAMES);
+    CHECK(!f.world.isActive(PowerUpType::Shield));
+}
 
+static void test_repick_refreshes_timer_without_stacking()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeOnShip(f, PowerUpType::Shield);
+    for (int i = 0; i < 300; ++i) f.world.update();
+    placeOnShip(f, PowerUpType::Shield);   // picked again half-way through
+    CHECK(f.world.timerOf(PowerUpType::Shield) <= powerUpDurationFrames(PowerUpType::Shield));
+    CHECK(f.world.timerOf(PowerUpType::Shield) >= powerUpDurationFrames(PowerUpType::Shield) - 1);
+}
+
+static void test_weapon_powerups_replace_each_other()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeOnShip(f, PowerUpType::DoubleShot);
+    CHECK(f.world.isActive(PowerUpType::DoubleShot));
+    placeOnShip(f, PowerUpType::Laser);
+    CHECK(f.world.isActive(PowerUpType::Laser));
+    CHECK(!f.world.isActive(PowerUpType::DoubleShot));   // only one weapon mode at a time
+}
+
+static void test_double_shot_fires_two_bullets()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeOnShip(f, PowerUpType::DoubleShot);
+    f.world.fireBullet();
+    CHECK(WorldTestAccess::spawned(f.world).size() == 2);
+}
+
+static void test_triple_shot_fires_three_bullets_in_fan()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeOnShip(f, PowerUpType::TripleShot);
     float base = f.world.getShip().angle;
     f.world.fireBullet();
     auto& queued = WorldTestAccess::spawned(f.world);
@@ -922,36 +971,240 @@ static void test_spread_gift_fires_three_bullets()
     }
 }
 
-static void test_slow_gift_slows_asteroids_only()
+static void test_extra_life_is_capped()
 {
     WorldFixture f;
     f.world.newGame();
     clearWorld(f.world);
-    placeGift(f.world, f, W / 2.f, H / 2.f, 2);
-    f.world.update();
-    CHECK(f.world.getSlowFrames() == SLOW_EFFECT_FRAMES);
+    CHECK(f.world.getLives() == START_LIVES);
+    for (int i = 0; i < 5; ++i) placeOnShip(f, PowerUpType::ExtraLife);
+    CHECK(f.world.getLives() == MAX_LIVES);
+}
 
+static void test_extra_bomb_is_capped()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    for (int i = 0; i < 8; ++i) placeOnShip(f, PowerUpType::ExtraBomb);
+    CHECK(f.world.getBombs() == MAX_BOMBS);
+}
+
+static void test_ship_hit_costs_one_life_and_respawns()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    f.world.getShip().x = 100.f;
+    f.world.getShip().y = 100.f;
+    addEntity(f.world, f.assets.factory->createBigAsteroid(100.f, 100.f));
+    f.world.update();
+    CHECK(f.world.getLives() == START_LIVES - 1);
+    CHECK(f.rec.count(GameEvent::ShipHit) == 1);
+    CHECK(f.world.getShip().x == W / 2.f);
+    CHECK(!f.world.isGameOver());
+}
+
+static void test_shield_blocks_hits_for_its_duration()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeOnShip(f, PowerUpType::Shield);
+    f.world.getShip().x = 100.f;
+    f.world.getShip().y = 100.f;
+    addEntity(f.world, f.assets.factory->createBigAsteroid(100.f, 100.f));
+    f.world.update();
+    CHECK(f.world.getLives() == START_LIVES);   // no life lost while shielded
+    CHECK(f.rec.count(GameEvent::ShipHit) == 0);
+}
+
+static void test_last_life_lost_is_game_over_and_stops_world()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    WorldTestAccess::setLives(f.world, 1);
+    f.world.getShip().x = 100.f;
+    f.world.getShip().y = 100.f;
+    addEntity(f.world, f.assets.factory->createBigAsteroid(100.f, 100.f));
+    f.world.update();
+    CHECK(f.world.isGameOver());
+    CHECK(f.world.getLives() == 0);
+
+    float x = f.world.getShip().x;
+    f.world.update();
+    CHECK(f.world.getShip().x == x);   // a finished game does not advance
+}
+
+static void test_restart_clears_game_over_and_powerups()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeOnShip(f, PowerUpType::Shield);
+    WorldTestAccess::setLives(f.world, 0);
+    WorldTestAccess::setGameOver(f.world, true);
+    f.world.newGame();
+    CHECK(!f.world.isGameOver());
+    CHECK(f.world.getLives() == START_LIVES);
+    CHECK(!f.world.isActive(PowerUpType::Shield));
+    CHECK(f.world.getLevel() == 1);
+}
+
+static void test_mystery_box_spawns_every_five_levels()
+{
+    WorldFixture f;
+    f.world.newGame();               // level 1: no box
+    int boxes = 0;
+    for (auto& e : WorldTestAccess::entities(f.world))
+        if (e->kind == EntityKind::Gift && static_cast<GiftItem&>(*e).mystery) ++boxes;
+    CHECK(boxes == 0);
+
+    for (int level : { 4, 9, 14 })
+    {
+        clearWorld(f.world);
+        WorldTestAccess::setLevel(f.world, level);
+        WorldTestAccess::startLevel(f.world);   // starts level+1
+        int found = 0;
+        for (auto& e : WorldTestAccess::entities(f.world))
+            if (e->kind == EntityKind::Gift && static_cast<GiftItem&>(*e).mystery) ++found;
+        CHECK(found == 1);
+        CHECK(f.world.getLevel() == level + 1);
+    }
+
+    clearWorld(f.world);
+    WorldTestAccess::setLevel(f.world, 5);   // level 6 has no box
+    WorldTestAccess::startLevel(f.world);
+    int extra = 0;
+    for (auto& e : WorldTestAccess::entities(f.world))
+        if (e->kind == EntityKind::Gift && static_cast<GiftItem&>(*e).mystery) ++extra;
+    CHECK(extra == 0);
+}
+
+static void test_mystery_box_reveals_a_random_powerup()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    auto box = f.assets.factory->createMysteryBox(W / 2.f, H / 2.f);
+    addEntity(f.world, std::move(box));
+    f.world.update();
+    CHECK(f.world.getLastPickedFrames() > 0);
+    CHECK(f.world.getLastPicked() != PowerUpType::Count);
+    CHECK(f.rec.count(GameEvent::GiftCollected) == 1);
+    CHECK(f.rec.events.back().second >= 0 && f.rec.events.back().second < World::TYPES);
+}
+
+static void test_drop_chance_grows_and_is_capped()
+{
+    CHECK(powerUpDropPercent(1) == 12);
+    CHECK(powerUpDropPercent(5) == 20);
+    CHECK(powerUpDropPercent(50) == 30);
+    for (int l = 1; l < 40; ++l) CHECK(powerUpDropPercent(l) >= powerUpDropPercent(l - 1));
+}
+
+static void test_unlock_levels_are_progressive()
+{
+    CHECK(powerUpUnlockLevel(PowerUpType::Shield) == 1);
+    CHECK(powerUpUnlockLevel(PowerUpType::DoubleShot) == 2);
+    CHECK(powerUpUnlockLevel(PowerUpType::TripleShot) == 3);
+    CHECK(powerUpUnlockLevel(PowerUpType::Laser) == 4);
+    for (int t = 0; t < World::TYPES; ++t)
+        CHECK(!powerUpName(static_cast<PowerUpType>(t)).empty() && powerUpName(static_cast<PowerUpType>(t)) != "?");
+}
+
+static void test_double_score_doubles_points()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeOnShip(f, PowerUpType::DoubleScore);
+    addEntity(f.world, f.assets.factory->createBigAsteroid(300.f, 300.f));
+    auto shot = f.assets.factory->createBullet(f.world.getShip());
+    shot->x = 294.f;
+    shot->y = 300.f;
+    addEntity(f.world, std::move(shot));
+    f.world.update();
+    CHECK(f.board.getScore() == 2 * POINTS_BIG_ASTEROID);
+}
+
+static void test_laser_destroys_asteroids_on_its_beam()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    f.world.getShip().angle = 0.f;
+    addEntity(f.world, f.assets.factory->createBigAsteroid(W / 2.f + 200.f, H / 2.f));          // on the beam
+    addEntity(f.world, f.assets.factory->createBigAsteroid(W / 2.f + 200.f, H / 2.f + 150.f));  // off the beam
+    f.world.fireLaser();
+    CHECK(countAliveRadius(f.world, EntityKind::Asteroid, BIG_ASTEROID_RADIUS) == 1);
+    CHECK(f.board.getScore() == POINTS_BIG_ASTEROID);
+}
+
+static void test_speed_boost_raises_speed_cap()
+{
+    Player p;
+    p.speedBoost = true;
+    p.dx = 30.f;
+    p.update();
+    CHECK(std::fabs(p.dx - 22.f) < 1e-3f);
+    p.speedBoost = false;
+    p.dx = 30.f;
+    p.update();
+    CHECK(std::fabs(p.dx - 15.f) < 1e-3f);
+}
+
+static void test_slow_motion_slows_asteroids_only()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    placeOnShip(f, PowerUpType::SlowMotion);
+    CHECK(f.world.isActive(PowerUpType::SlowMotion));
     auto rock = f.assets.factory->createBigAsteroid(300.f, 300.f);
     rock->dx = 4.f;
     rock->dy = 0.f;
     addEntity(f.world, std::move(rock));
-    float before = 300.f;
     f.world.update();
     for (auto& e : WorldTestAccess::entities(f.world))
         if (e->kind == EntityKind::Asteroid && std::fabs(e->y - 300.f) < 1e-3f)
-            CHECK(std::fabs(e->x - (before + 4.f * SLOW_SCALE)) < 1e-3f);
+            CHECK(std::fabs(e->x - (300.f + 4.f * SLOW_SCALE)) < 1e-3f);
 }
 
-static void test_hud_lists_active_gift()
+static void test_pause_freezes_powerup_timers()
 {
     GameFixture g;
     GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
-    CHECK(GameTestAccess::hud(g.game).effects.empty());
+    World& world = GameTestAccess::world(g.game);
+    Assets a;
+    addEntity(world, a.factory->createGift(W / 2.f, H / 2.f, PowerUpType::Shield));
+    GameTestAccess::update(g.game);                       // the ship picks up the shield
+    int before = world.timerOf(PowerUpType::Shield);
+    CHECK(before > 0);
+
+    GameTestAccess::playKey(g.game, Keyboard::Key::Escape);   // pause
+    for (int i = 0; i < 120; ++i) GameTestAccess::update(g.game);
+    CHECK(world.timerOf(PowerUpType::Shield) == before);       // paused: timer does not move
+
+    GameTestAccess::pausedKey(g.game, Keyboard::Key::Escape);  // resume
+    GameTestAccess::update(g.game);
+    CHECK(world.timerOf(PowerUpType::Shield) == before - 1);   // running again: counts down
+}
+
+static void test_hud_lists_active_powerup_and_lives()
+{
+    GameFixture g;
+    GameTestAccess::menuKey(g.game, Keyboard::Key::Enter);
+    auto h = GameTestAccess::hud(g.game);
+    CHECK(h.lives == "Lives: " + std::to_string(START_LIVES));
+    CHECK(h.effects.empty());
 
     Assets a;
-    addEntity(GameTestAccess::world(g.game), a.factory->createGift(W / 2.f, H / 2.f, 0));
+    addEntity(GameTestAccess::world(g.game), a.factory->createGift(W / 2.f, H / 2.f, PowerUpType::Shield));
     GameTestAccess::update(g.game);
     CHECK(GameTestAccess::hud(g.game).effects.find("Shield") != std::string::npos);
+    CHECK(GameTestAccess::hud(g.game).picked.find("Shield") != std::string::npos);
 }
 
 // ---------------------------------------------------------------- runner
@@ -1021,12 +1274,30 @@ int main()
         { "Sound: real playback starts and ends", test_sound_playback_starts_and_ends },
         { "HUD: score, bombs, level, weapon text", test_hud_text_values },
         { "HUD: level banner expires and returns", test_hud_banner_expires_and_returns_on_new_level },
-        { "Gift: falls and leaves the screen", test_gift_falls_and_leaves_screen },
-        { "Gift: pickup starts shield and reports", test_gift_pickup_starts_shield_and_reports },
-        { "Gift: shield absorbs one ship hit", test_shield_absorbs_one_ship_hit },
-        { "Gift: spread shot fires three bullets", test_spread_gift_fires_three_bullets },
-        { "Gift: slow motion slows asteroids only", test_slow_gift_slows_asteroids_only },
-        { "Gift: HUD lists the active gift", test_hud_lists_active_gift },
+        { "Power-up: falls and leaves the screen", test_powerup_falls_leaves_screen },
+        { "Power-up: expires after 12 s", test_uncollected_powerup_expires_after_twelve_seconds },
+        { "Power-up: blinks in the last 3 s", test_powerup_flashes_before_expiry },
+        { "Power-up: timed effect lasts its duration", test_timed_powerup_lasts_its_duration_then_ends },
+        { "Power-up: re-pick refreshes, no stacking", test_repick_refreshes_timer_without_stacking },
+        { "Power-up: weapon modes replace each other", test_weapon_powerups_replace_each_other },
+        { "Power-up: Double Shot fires two", test_double_shot_fires_two_bullets },
+        { "Power-up: Triple Shot fires three in a fan", test_triple_shot_fires_three_bullets_in_fan },
+        { "Power-up: Extra Life is capped", test_extra_life_is_capped },
+        { "Power-up: Extra Bomb is capped", test_extra_bomb_is_capped },
+        { "Power-up: Double Score doubles points", test_double_score_doubles_points },
+        { "Power-up: Laser destroys on its beam", test_laser_destroys_asteroids_on_its_beam },
+        { "Power-up: Speed Boost raises the cap", test_speed_boost_raises_speed_cap },
+        { "Power-up: Slow Motion slows asteroids", test_slow_motion_slows_asteroids_only },
+        { "Power-up: pause freezes the timers", test_pause_freezes_powerup_timers },
+        { "Power-up: drop chance grows and is capped", test_drop_chance_grows_and_is_capped },
+        { "Power-up: unlock levels are progressive", test_unlock_levels_are_progressive },
+        { "Lives: a hit costs one life and respawns", test_ship_hit_costs_one_life_and_respawns },
+        { "Shield: blocks hits for its duration", test_shield_blocks_hits_for_its_duration },
+        { "Game over: last life lost stops the world", test_last_life_lost_is_game_over_and_stops_world },
+        { "Restart: clears game over and power-ups", test_restart_clears_game_over_and_powerups },
+        { "Mystery Box: spawns every five levels", test_mystery_box_spawns_every_five_levels },
+        { "Mystery Box: reveals a random power-up", test_mystery_box_reveals_a_random_powerup },
+        { "HUD: lives and active power-up", test_hud_lists_active_powerup_and_lives },
         { "Stress: random play, invariants every frame", test_stress_world_random_play },
         { "Stress: 200 start/pause/menu restarts", test_stress_game_restarts },
     };

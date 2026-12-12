@@ -196,7 +196,8 @@ try {
         $results['HUD: score is above 0 after bomb (OCR)'] = $null
     } else {
         $results['HUD: level 2, bombs 1 after clearing (OCR)'] = (($hud2 -match 'Level\W{0,2}\s*2\b') -and ($hud2 -match 'Bombs\W{0,2}\s*1\b'))
-        $results['HUD: score is above 0 after bomb (OCR)'] = ($hud2 -match 'Score\W{0,2}\s*[1-9]')
+        # OCR sometimes reads the 'S' of 'Score' as '*', so only the tail 'ore' is required.
+        $results['HUD: score is above 0 after bomb (OCR)'] = ($hud2 -match '(Score|ore|core)\W{0,2}\s*[1-9]')
     }
 
     # 6. Leave the game: Esc (pause), M (menu), Down, Enter (Exit).

@@ -18,11 +18,8 @@ constexpr int START_BOMBS = 1;      // bombs given at the start of a game
 constexpr int BANNER_FRAMES = 120;  // ~2 s at 60 FPS
 constexpr int HINT_FRAMES = 90;
 
-// Gifts (power-ups)
-constexpr int GIFT_DROP_PERCENT = 15;   // chance that a destroyed asteroid drops a gift
+// Power-ups (see PowerUps.h for durations, unlock levels and drop chances)
 constexpr float GIFT_RADIUS = 14.f;
 constexpr float GIFT_FALL_SPEED = 2.f;  // pixels per frame
-constexpr int GIFT_EFFECT_FRAMES = 480; // 8 s at 60 FPS (shield, spread shot)
-constexpr int SLOW_EFFECT_FRAMES = 300; // 5 s at 60 FPS
 constexpr float SLOW_SCALE = 0.5f;      // asteroid speed while slow motion is active
-constexpr float SPREAD_ANGLE = 12.f;    // degrees between the three spread bullets
+constexpr float SPREAD_ANGLE = 12.f;    // degrees between the three Triple Shot bullets

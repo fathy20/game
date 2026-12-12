@@ -1,6 +1,29 @@
 # Asteroids Game  
 **Agile Software Engineering Project**
 
+## About
+ASTEROIDS is a space arcade game developed using C++ and SFML, demonstrating object-oriented programming and practical software design patterns through interactive gameplay.
+
+**Design Patterns:** Singleton, Factory, Strategy, Observer.
+
+**Game features:**
+- Spaceship combat and movement.
+- Progressive levels and increasing difficulty.
+- Multiple weapons and explosive bombs.
+- Score tracking and reward systems.
+- Collectible power-ups and rare Golden Mystery Boxes.
+- Animated visual effects and sound feedback.
+
+**Development team:**
+- Fathy Ahmed — 192200211
+- Abdullah Reda — 192200212
+- Ahmed Ragab — 192200247
+- Mohamed Mohsen — 192200233
+
+Developed as an academic project for the Software Design Patterns course.
+
+---
+
 ## Course Information
 - **Course:** Agile Software Engineering  
 - **Instructor:** Dr. Reham Mohamed  

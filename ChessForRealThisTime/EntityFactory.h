@@ -51,11 +51,21 @@ public:
         return b;
     }
 
-    std::unique_ptr<Entity> createGift(float x, float y, int type) const
+    // A power-up drop of a known type.
+    std::unique_ptr<Entity> createGift(float x, float y, PowerUpType type) const
     {
         auto g = std::make_unique<GiftItem>();
-        g->settings(nullptr, x, y, 0.f, GIFT_RADIUS);   // gifts have no sprite sheet
+        g->settings(nullptr, x, y, 0.f, GIFT_RADIUS);   // power-ups have no sprite sheet
         g->type = type;
+        return g;
+    }
+
+    // The golden Mystery Box. Its content is chosen when it is picked up.
+    std::unique_ptr<Entity> createMysteryBox(float x, float y) const
+    {
+        auto g = std::make_unique<GiftItem>();
+        g->settings(nullptr, x, y, 0.f, GIFT_RADIUS + 4.f);
+        g->mystery = true;
         return g;
     }
 

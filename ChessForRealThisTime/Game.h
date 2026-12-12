@@ -3,13 +3,14 @@
 #include "Entities.h"
 #include "EntityFactory.h"
 #include "Observer.h"
+#include "PowerUps.h"
 #include "ScoreBoard.h"
 #include "SoundManager.h"
 #include "Weapons.h"
 #include "World.h"
 #include <string>
 
-enum class GameState { Menu, Playing, Paused };
+enum class GameState { Menu, Playing, Paused, GameOver };
 
 // Game owns the window loop, input, rendering and the assets. Game logic is
 // delegated to World; scoring and sound are Observers attached to World's events.
@@ -26,13 +27,18 @@ private:
     void onMenuKey(Keyboard::Key key);
     void onPlayingKey(Keyboard::Key key);
     void onPausedKey(Keyboard::Key key);
+    void onGameOverKey(Keyboard::Key key);
     void startNewGame();
+
+    // The weapon that fires for the current key: the Laser replaces the Blaster while active.
+    WeaponStrategy* activeWeapon();
 
     void update();
     void render();
     void drawMenu();
+    void drawGameOver();
     // The text shown on screen, built separately from drawing so tests can check it.
-    struct HudText { std::string score, level, bombs, weapon, banner, hint, effects; };
+    struct HudText { std::string score, level, bombs, weapon, banner, hint, effects, lives, picked; };
     HudText buildHud() const;
     void drawHud();
     void drawPauseOverlay();
@@ -57,6 +63,7 @@ private:
 
     BlasterWeapon blaster;
     BombWeapon bomb;
+    LaserWeapon laser;
     WeaponStrategy* weapon;
 
     GameState state = GameState::Menu;
@@ -64,4 +71,5 @@ private:
     int bannerFrames = 0;
     int hintFrames = 0;
     int lastLevel = 0;
+    int fireCooldown = 0;   // frames until the next Rapid Fire shot
 };

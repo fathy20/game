@@ -1,6 +1,7 @@
 #pragma once
 #include "SFML/Graphics.hpp"
 #include "Config.h"
+#include "PowerUps.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -98,30 +99,118 @@ public:
     }
 };
 
-// A gift (power-up) that falls straight down. It has no sprite sheet; it is drawn as a
-// coloured disc. type: 0 = shield, 1 = spread shot, 2 = slow motion.
+inline Color powerUpColor(PowerUpType t)
+{
+    switch (t)
+    {
+    case PowerUpType::ExtraLife:   return Color(255, 80, 80);
+    case PowerUpType::Shield:      return Color(80, 220, 255);
+    case PowerUpType::DoubleShot:  return Color(255, 230, 60);
+    case PowerUpType::TripleShot:  return Color(255, 150, 40);
+    case PowerUpType::RapidFire:   return Color(245, 245, 245);
+    case PowerUpType::ExtraBomb:   return Color(90, 220, 90);
+    case PowerUpType::DoubleScore: return Color(255, 215, 0);
+    case PowerUpType::SlowMotion:  return Color(190, 110, 255);
+    case PowerUpType::SpeedBoost:  return Color(60, 140, 255);
+    case PowerUpType::Laser:       return Color(255, 60, 220);
+    default:                       return Color::White;
+    }
+}
+
+// A power-up that falls straight down, or the golden Mystery Box. It has no sprite sheet.
+// Each type has its own colour and icon shape (circle, triangle, square or diamond), a
+// pulsing ring, and it blinks for the last 3 seconds before it disappears after 12 s.
 class GiftItem : public Entity
 {
 public:
-    int type = 0;
+    PowerUpType type = PowerUpType::Shield;
+    bool mystery = false;   // true = the golden Mystery Box (type is chosen when it is picked up)
+    int age = 0;            // frames since it dropped
 
     GiftItem() : Entity(EntityKind::Gift) {}
 
     void update() override
     {
         y += GIFT_FALL_SPEED;
-        if (y > H) life = false;
+        ++age;
+        if (y > H || age >= POWERUP_LIFETIME_FRAMES) life = false;
+    }
+
+    bool flashing() const
+    {
+        return age >= POWERUP_LIFETIME_FRAMES - POWERUP_FLASH_FRAMES && (age / 8) % 2 == 0;
     }
 
     void draw(RenderWindow& app) const override
     {
-        CircleShape disc(R);
-        disc.setOrigin(Vector2f(R, R));
-        disc.setPosition(Vector2f(x, y));
-        disc.setFillColor(type == 0 ? Color(80, 200, 255)
-                        : type == 1 ? Color(255, 150, 40)
-                                    : Color(190, 110, 255));
-        app.draw(disc);
+        if (flashing()) return;   // blink warning: hidden on alternate 8-frame blocks
+
+        float s = R * (1.f + 0.12f * std::sin(age * 0.1f));   // gentle pulse
+        Color c = mystery ? Color(255, 200, 0) : powerUpColor(type);
+
+        CircleShape ring(s + 5.f);
+        ring.setOrigin(Vector2f(s + 5.f, s + 5.f));
+        ring.setPosition(Vector2f(x, y));
+        ring.setFillColor(Color::Transparent);
+        ring.setOutlineColor(c);
+        ring.setOutlineThickness(2.f);
+        app.draw(ring);
+
+        if (mystery)
+        {
+            RectangleShape box(Vector2f(s * 2.f, s * 2.f));
+            box.setOrigin(Vector2f(s, s));
+            box.setPosition(Vector2f(x, y));
+            box.setFillColor(c);
+            box.setOutlineColor(Color::White);
+            box.setOutlineThickness(2.f);
+            app.draw(box);
+            return;
+        }
+
+        switch (static_cast<int>(type) % 4)   // unique icon shape per type
+        {
+        case 0:
+        {
+            CircleShape d(s);
+            d.setOrigin(Vector2f(s, s));
+            d.setPosition(Vector2f(x, y));
+            d.setFillColor(c);
+            app.draw(d);
+            break;
+        }
+        case 1:
+        {
+            ConvexShape t(3);
+            t.setPoint(0, Vector2f(0.f, -s));
+            t.setPoint(1, Vector2f(s, s));
+            t.setPoint(2, Vector2f(-s, s));
+            t.setPosition(Vector2f(x, y));
+            t.setFillColor(c);
+            app.draw(t);
+            break;
+        }
+        case 2:
+        {
+            RectangleShape q(Vector2f(s * 2.f, s * 2.f));
+            q.setOrigin(Vector2f(s, s));
+            q.setPosition(Vector2f(x, y));
+            q.setFillColor(c);
+            app.draw(q);
+            break;
+        }
+        default:
+        {
+            ConvexShape d(4);
+            d.setPoint(0, Vector2f(0.f, -s));
+            d.setPoint(1, Vector2f(s, 0.f));
+            d.setPoint(2, Vector2f(0.f, s));
+            d.setPoint(3, Vector2f(-s, 0.f));
+            d.setPosition(Vector2f(x, y));
+            d.setFillColor(c);
+            app.draw(d);
+        }
+        }
     }
 };
 
@@ -168,6 +257,7 @@ class Player : public Entity
 public:
     bool thrust = false;    // Up: push forward
     bool reverse = false;   // Down: push backward (reverse thrust)
+    bool speedBoost = false;   // set by World while the Speed Boost power-up is active
 
     Player() : Entity(EntityKind::Player) {}
 
@@ -190,7 +280,7 @@ public:
             dy *= 0.99f;
         }
 
-        const float maxSpeed = 15.f;
+        const float maxSpeed = speedBoost ? 22.f : 15.f;   // Speed Boost raises the cap
         float speed = std::sqrt(dx * dx + dy * dy);
         if (speed > maxSpeed)
         {

@@ -26,3 +26,11 @@ public:
     void fire(World& world) const override { world.detonateBomb(); }
     std::string name() const override { return "Bomb"; }
 };
+
+// Used instead of the Blaster while the Laser power-up is active.
+class LaserWeapon : public WeaponStrategy
+{
+public:
+    void fire(World& world) const override { world.fireLaser(); }
+    std::string name() const override { return "Laser"; }
+};

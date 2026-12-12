@@ -3,17 +3,20 @@
 #include "Entities.h"
 #include "EntityFactory.h"
 #include "Observer.h"
+#include "PowerUps.h"
 #include <algorithm>
 #include <cstdlib>
 #include <memory>
 #include <vector>
 
-// World owns the ship and every asteroid, bullet and explosion. It runs the
-// physics and collisions, reports what happened to observers, and handles
-// levels and bombs. It never draws HUD text or reads the keyboard.
+// World owns the ship and every asteroid, bullet, explosion and power-up. It runs the
+// physics and collisions, reports what happened to observers, and handles levels,
+// bombs, lives and power-up effects. It never draws HUD text or reads the keyboard.
 class World
 {
 public:
+    static constexpr int TYPES = static_cast<int>(PowerUpType::Count);
+
     World(EntityFactory& f, GameSubject& s) : factory(f), subject(s) {}
 
     void newGame()
@@ -23,14 +26,21 @@ public:
         ship = factory.createPlayer();
         level = 0;
         bombs = START_BOMBS;
-        shieldFrames = spreadFrames = slowFrames = 0;
+        lives = START_LIVES;
+        gameOver = false;
+        std::fill(std::begin(timers), std::end(timers), 0);
+        framesSinceDrop = POWERUP_MIN_GAP_FRAMES;
+        lastPicked = PowerUpType::Count;
+        lastPickedFrames = 0;
         startLevel();
     }
 
     void update()
     {
+        if (gameOver) return;
+
         // Slow motion lowers the speed of asteroids only.
-        float asteroidSpeed = slowFrames > 0 ? SLOW_SCALE : 1.f;
+        float asteroidSpeed = timerOf(PowerUpType::SlowMotion) > 0 ? SLOW_SCALE : 1.f;
         for (auto& e : entities)
         {
             if (e->kind == EntityKind::Asteroid) e->speedScale = asteroidSpeed;
@@ -38,13 +48,14 @@ public:
             if (e->kind != EntityKind::Explosion && e->anim) e->anim->update();
         }
 
+        ship->speedBoost = timerOf(PowerUpType::SpeedBoost) > 0;
         ship->update();
         ship->anim = factory.shipAnimation(ship->thrust);
         ship->anim->update();
 
-        if (shieldFrames > 0) --shieldFrames;
-        if (spreadFrames > 0) --spreadFrames;
-        if (slowFrames > 0) --slowFrames;
+        tickTimers();
+        if (lastPickedFrames > 0) --lastPickedFrames;
+        if (framesSinceDrop < POWERUP_MIN_GAP_FRAMES) ++framesSinceDrop;
 
         resolveBulletHits();
         resolveShipCollisions();
@@ -52,6 +63,10 @@ public:
 
         if (std::rand() % 150 == 0)
             spawned.push_back(factory.createBigAsteroid(0.f, static_cast<float>(std::rand() % H)));
+
+        // Advanced levels also drop power-ups from the top of the screen now and then.
+        if (level >= 3 && std::rand() % 900 == 0 && giftsOnScreen() < MAX_GIFTS_ON_SCREEN)
+            trySpawnGift(static_cast<float>(std::rand() % W), 0.f);
 
         flushSpawned();
         removeDead();
@@ -69,15 +84,27 @@ public:
         if (ship) ship->draw(window);
     }
 
-    // Used by the Blaster strategy. With the spread gift active, fires three bullets in a fan.
+    // Used by the Blaster strategy. Double Shot fires two bullets side by side; Triple Shot
+    // fires three in a fan.
     void fireBullet()
     {
-        if (spreadFrames > 0)
+        if (timerOf(PowerUpType::TripleShot) > 0)
         {
             for (float offset : { -SPREAD_ANGLE, 0.f, SPREAD_ANGLE })
             {
                 auto b = factory.createBullet(*ship);
                 b->angle += offset;
+                spawned.push_back(std::move(b));
+            }
+        }
+        else if (timerOf(PowerUpType::DoubleShot) > 0)
+        {
+            const float rad = ship->angle * DEGTORAD;
+            for (float side : { -1.f, 1.f })
+            {
+                auto b = factory.createBullet(*ship);
+                b->x += -std::sin(rad) * 8.f * side;   // 8 px to each side of the nose
+                b->y += std::cos(rad) * 8.f * side;
                 spawned.push_back(std::move(b));
             }
         }
@@ -88,9 +115,24 @@ public:
         subject.notifyObservers(GameEvent::BulletFired);
     }
 
-    int getShieldFrames() const { return shieldFrames; }
-    int getSpreadFrames() const { return spreadFrames; }
-    int getSlowFrames() const { return slowFrames; }
+    // Used by the Laser strategy: an instant beam from the ship that destroys every asteroid
+    // it touches along its path.
+    void fireLaser()
+    {
+        const float rad = ship->angle * DEGTORAD;
+        const float dirX = std::cos(rad), dirY = std::sin(rad);
+        for (auto& a : entities)
+        {
+            if (a->kind != EntityKind::Asteroid || !a->life) continue;
+            float px = a->x - ship->x, py = a->y - ship->y;
+            float along = px * dirX + py * dirY;                 // distance in front of the ship
+            float across = std::fabs(-px * dirY + py * dirX);    // distance from the beam centre line
+            if (along > 0.f && across < a->R) destroyAsteroid(*a, true);
+        }
+        flushSpawned();
+        removeDead();
+        subject.notifyObservers(GameEvent::BulletFired);
+    }
 
     // Used by the Bomb strategy. Returns false when no bombs are left.
     bool detonateBomb()
@@ -108,10 +150,23 @@ public:
     Player& getShip() { return *ship; }
     int getLevel() const { return level; }
     int getBombs() const { return bombs; }
+    int getLives() const { return lives; }
+    bool isGameOver() const { return gameOver; }
+
+    // Frames left on a timed power-up (0 = not active).
+    int timerOf(PowerUpType t) const { return timers[static_cast<int>(t)]; }
+    bool isActive(PowerUpType t) const { return timerOf(t) > 0; }
+
+    // The power-up picked up most recently, shown on the HUD for a short time.
+    PowerUpType getLastPicked() const { return lastPicked; }
+    int getLastPickedFrames() const { return lastPickedFrames; }
 
     friend struct WorldTestAccess;  // test-only access, see tests/GameTests.cpp
 
 private:
+    static constexpr int MAX_GIFTS_ON_SCREEN = 3;
+    static constexpr int PICKED_BANNER_FRAMES = 2 * SECONDS_PER_FRAME_RATE;
+
     void startLevel()
     {
         ++level;
@@ -126,6 +181,9 @@ private:
             } while (std::abs(x - ship->x) < 200.f && std::abs(y - ship->y) < 200.f);
             spawned.push_back(factory.createBigAsteroid(x, y));
         }
+        // Every fifth level starts with a golden Mystery Box falling from the top.
+        if (level % MYSTERY_BOX_EVERY_LEVELS == 0)
+            spawned.push_back(factory.createMysteryBox(static_cast<float>(std::rand() % W), 0.f));
         flushSpawned();
         if (level > 1) subject.notifyObservers(GameEvent::LevelUp, level);
     }
@@ -138,34 +196,77 @@ private:
         spawned.push_back(factory.createExplosion(a.x, a.y, false));
 
         bool big = a.R > SMALL_ASTEROID_RADIUS;
-        subject.notifyObservers(GameEvent::AsteroidDestroyed,
-                                big ? POINTS_BIG_ASTEROID : POINTS_SMALL_ASTEROID);
+        int points = big ? POINTS_BIG_ASTEROID : POINTS_SMALL_ASTEROID;
+        if (timerOf(PowerUpType::DoubleScore) > 0) points *= 2;
+        subject.notifyObservers(GameEvent::AsteroidDestroyed, points);
 
         if (split && big)
             for (int i = 0; i < 2; i++)
                 spawned.push_back(factory.createSmallAsteroid(a.x, a.y));
 
-        if (std::rand() % 100 < GIFT_DROP_PERCENT)
-            spawned.push_back(factory.createGift(a.x, a.y, std::rand() % 3));
+        // Drop chance grows with the level (see powerUpDropPercent), with a minimum gap between drops.
+        if (framesSinceDrop >= POWERUP_MIN_GAP_FRAMES && std::rand() % 100 < powerUpDropPercent(level)
+            && giftsOnScreen() < MAX_GIFTS_ON_SCREEN)
+            trySpawnGift(a.x, a.y);
     }
 
-    // Picking up a gift is handled here: the gift disappears and its effect starts.
+    void trySpawnGift(float x, float y)
+    {
+        // Only types whose unlock level has been reached can drop.
+        std::vector<PowerUpType> eligible;
+        for (int t = 0; t < TYPES; ++t)
+            if (powerUpUnlockLevel(static_cast<PowerUpType>(t)) <= level)
+                eligible.push_back(static_cast<PowerUpType>(t));
+        if (eligible.empty()) return;
+
+        PowerUpType pick = eligible[static_cast<std::size_t>(std::rand()) % eligible.size()];
+        spawned.push_back(factory.createGift(x, y, pick));
+        framesSinceDrop = 0;
+    }
+
+    int giftsOnScreen() const
+    {
+        return static_cast<int>(std::count_if(entities.begin(), entities.end(),
+            [](const std::unique_ptr<Entity>& e) { return e->kind == EntityKind::Gift && e->life; }));
+    }
+
+    // Picking up a power-up: it disappears and its effect starts. The Mystery Box picks a random type.
     void resolveGiftPickups()
     {
         for (auto& g : entities)
         {
             if (g->kind != EntityKind::Gift || !g->life || !isCollide(*ship, *g)) continue;
             g->life = false;
-            applyGift(static_cast<GiftItem&>(*g).type);
-            subject.notifyObservers(GameEvent::GiftCollected);
+            const GiftItem& item = static_cast<const GiftItem&>(*g);
+            PowerUpType type = item.mystery
+                ? static_cast<PowerUpType>(std::rand() % TYPES)
+                : item.type;
+            applyPowerUp(type);
+            lastPicked = type;
+            lastPickedFrames = PICKED_BANNER_FRAMES;
+            subject.notifyObservers(GameEvent::GiftCollected, static_cast<int>(type));
         }
     }
 
-    void applyGift(int type)
+    // Applies one power-up. Limits: lives and bombs are capped; a timed effect that is
+    // picked again only refreshes to its full duration (it never stacks beyond that); weapon
+    // effects replace each other.
+    void applyPowerUp(PowerUpType t)
     {
-        if (type == 0) shieldFrames = GIFT_EFFECT_FRAMES;
-        else if (type == 1) spreadFrames = GIFT_EFFECT_FRAMES;
-        else slowFrames = SLOW_EFFECT_FRAMES;
+        if (t == PowerUpType::ExtraLife) { lives = std::min(lives + 1, MAX_LIVES); return; }
+        if (t == PowerUpType::ExtraBomb) { bombs = std::min(bombs + 1, MAX_BOMBS); return; }
+
+        if (isWeaponGroup(t))
+            for (PowerUpType other : { PowerUpType::DoubleShot, PowerUpType::TripleShot, PowerUpType::Laser })
+                if (other != t) timers[static_cast<int>(other)] = 0;
+
+        timers[static_cast<int>(t)] = powerUpDurationFrames(t);
+    }
+
+    void tickTimers()
+    {
+        for (int& frames : timers)
+            if (frames > 0) --frames;
     }
 
     void resolveBulletHits()
@@ -192,17 +293,24 @@ private:
             if (a->kind == EntityKind::Asteroid && a->life && isCollide(*ship, *a))
             {
                 a->life = false;
-                if (shieldFrames > 0)
+                if (timerOf(PowerUpType::Shield) > 0)
                 {
-                    // The shield takes this hit and is used up. The ship is not reset.
-                    shieldFrames = 0;
+                    // The shield protects the ship for its whole duration: no life is lost.
                     spawned.push_back(factory.createExplosion(a->x, a->y, false));
                     continue;
                 }
+
                 spawned.push_back(factory.createExplosion(ship->x, ship->y, true));
+                --lives;
+                subject.notifyObservers(GameEvent::ShipHit);
+                if (lives <= 0)
+                {
+                    lives = 0;
+                    gameOver = true;
+                    return;
+                }
                 ship->settings(factory.shipAnimation(false), W / 2.f, H / 2.f, 0.f, SHIP_RADIUS);
                 ship->dx = ship->dy = 0.f;
-                subject.notifyObservers(GameEvent::ShipHit);
             }
         }
     }
@@ -235,7 +343,10 @@ private:
     std::unique_ptr<Player> ship;
     int level = 0;
     int bombs = 0;
-    int shieldFrames = 0;
-    int spreadFrames = 0;
-    int slowFrames = 0;
+    int lives = START_LIVES;
+    bool gameOver = false;
+    int timers[TYPES] = {};
+    int framesSinceDrop = POWERUP_MIN_GAP_FRAMES;
+    PowerUpType lastPicked = PowerUpType::Count;
+    int lastPickedFrames = 0;
 };
