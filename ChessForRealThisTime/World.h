@@ -21,6 +21,7 @@ struct PlayerState
     PowerUpType lastPicked = PowerUpType::Count;
     int lastPickedFrames = 0;
     int fireCooldown = 0;                         // frames until the next Rapid Fire shot
+    int shotMode = 0;                             // 0 standard, 1 Medium, 2 Bigger, 3 Advanced (single-player keys 3-5)
 };
 
 // World owns the ships and every asteroid, bullet, explosion and power-up. It runs the
@@ -76,6 +77,26 @@ public:
 
         // Slow motion lowers the speed of asteroids for everyone; the player who collected it owns it.
         float asteroidSpeed = anyActive(PowerUpType::SlowMotion) ? SLOW_SCALE : 1.f;
+
+        // Advanced shots turn a few degrees per frame toward the nearest asteroid within 400 px.
+        for (auto& b : entities)
+        {
+            if (b->kind != EntityKind::Bullet || !b->life) continue;
+            Bullet& shot = static_cast<Bullet&>(*b);
+            if (!shot.homing) continue;
+            Entity* target = nullptr;
+            float best = 400.f * 400.f;
+            for (auto& a : entities)
+            {
+                if (a->kind != EntityKind::Asteroid || !a->life) continue;
+                float ddx = a->x - shot.x, ddy = a->y - shot.y, d2 = ddx * ddx + ddy * ddy;
+                if (d2 < best) { best = d2; target = a.get(); }
+            }
+            if (!target) continue;
+            float wanted = std::atan2(target->y - shot.y, target->x - shot.x) / DEGTORAD;
+            float diff = std::fmod(wanted - shot.angle + 540.f, 360.f) - 180.f;
+            shot.angle += std::max(-5.f, std::min(5.f, diff));
+        }
         for (auto& e : entities)
         {
             if (e->kind == EntityKind::Asteroid) e->speedScale = asteroidSpeed;
@@ -149,7 +170,8 @@ public:
     {
         if (!canAct(p)) return;
         const Player& ship = *ships[p];
-        if (timerOf(PowerUpType::TripleShot, p) > 0)
+        const int mode = players[p].shotMode;
+        if (timerOf(PowerUpType::TripleShot, p) > 0 || mode == 1)   // Medium shot is a 3-bullet fan
         {
             for (float offset : { -SPREAD_ANGLE, 0.f, SPREAD_ANGLE })
                 queueBullet(ship, ship.angle + offset, 0.f, p);
@@ -162,10 +184,22 @@ public:
         }
         else
         {
-            queueBullet(ship, ship.angle, 0.f, p);
+            auto b = factory.createBullet(ship);
+            b->owner = p;
+            if (mode == 2)                       // Bigger: larger bullet with a larger hit radius
+            {
+                b->R = BULLET_RADIUS * 2.4f;
+                static_cast<Bullet&>(*b).scale = 1.6f;
+            }
+            if (mode == 3) static_cast<Bullet&>(*b).homing = true;   // Advanced: steers to asteroids
+            spawned.push_back(std::move(b));
         }
         subject.notifyObservers(GameEvent::BulletFired);
     }
+
+    // Single-player shot choice: 0 standard, 1 Medium, 2 Bigger, 3 Advanced.
+    void setShotMode(int p, int mode) { if (canAct(p)) players[p].shotMode = mode; }
+    int getShotMode(int p = 0) const { return players[p].shotMode; }
 
     // Rapid Fire: while the fire key is held, shots repeat with a short gap (only if the power-up is active).
     void holdFire(int p, bool held)

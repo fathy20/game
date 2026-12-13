@@ -18,6 +18,7 @@ static void reportIfMissing(bool loaded, const char* path)
 }
 
 static constexpr int RAPID_FIRE_COOLDOWN = 6;   // frames between shots while Rapid Fire is active
+static constexpr int SHOT_REPEAT_FRAMES = 8;    // frames between shots while holding Space with a special shot
 static constexpr int MENU_ITEMS = 6;            // Single Player, Multiplayer, How to Play, About, Settings, Exit
 static constexpr int MP_MENU_ITEMS = 3;         // Create Room, Join Room, Back
 
@@ -90,6 +91,18 @@ void Game::handleEvents()
             continue;
         }
 
+        // Mouse: the ship turns toward the pointer while it moves; left click fires.
+        if (const auto* moved = event->getIf<Event::MouseMoved>())
+        {
+            if (state == GameState::Playing) { mouseAim = true; mouseAt = moved->position; }
+            continue;
+        }
+        if (const auto* click = event->getIf<Event::MouseButtonPressed>())
+        {
+            if (state == GameState::Playing && click->button == Mouse::Button::Left) firePressed();
+            continue;
+        }
+
         const auto* key = event->getIf<Event::KeyPressed>();
         if (!key) continue;
 
@@ -152,13 +165,26 @@ void Game::onSimpleScreenKey(Keyboard::Key key)
 void Game::onPlayingKey(Keyboard::Key key)
 {
     if (key == Keyboard::Key::Escape)     state = GameState::Paused;
-    else if (key == Keyboard::Key::Space)
-    {
-        if (weapon == &bomb && world.getBombs() == 0) hintFrames = HINT_FRAMES;
-        else activeWeapon()->fire(world);
-    }
+    else if (key == Keyboard::Key::Space) firePressed();
     else if (key == Keyboard::Key::Num1) weapon = &blaster;
     else if (key == Keyboard::Key::Num2) weapon = &bomb;
+    // Shot types: press again to go back to the standard shot.
+    else if (key == Keyboard::Key::Num3) chooseShot(1);
+    else if (key == Keyboard::Key::Num4) chooseShot(2);
+    else if (key == Keyboard::Key::Num5) chooseShot(3);
+}
+
+void Game::chooseShot(int mode)
+{
+    weapon = &blaster;
+    world.setShotMode(0, world.getShotMode() == mode ? 0 : mode);
+}
+
+// One fire action: Space key or left mouse click (single-player).
+void Game::firePressed()
+{
+    if (weapon == &bomb && world.getBombs() == 0) hintFrames = HINT_FRAMES;
+    else activeWeapon()->fire(world);
 }
 
 void Game::onPausedKey(Keyboard::Key key)
@@ -429,6 +455,14 @@ void Game::update()
     else return;
 
     Player& ship = world.getShip();
+    const bool turnKey = Keyboard::isKeyPressed(Keyboard::Key::Right) || Keyboard::isKeyPressed(Keyboard::Key::Left);
+    if (turnKey) mouseAim = false;               // keyboard turning takes over from the mouse
+    if (mouseAim)
+    {
+        float dx = static_cast<float>(mouseAt.x) - ship.x;
+        float dy = static_cast<float>(mouseAt.y) - ship.y;
+        if (dx != 0.f || dy != 0.f) ship.angle = std::atan2(dy, dx) / DEGTORAD;
+    }
     if (Keyboard::isKeyPressed(Keyboard::Key::Right)) ship.angle += 3;
     if (Keyboard::isKeyPressed(Keyboard::Key::Left))  ship.angle -= 3;
     ship.thrust = Keyboard::isKeyPressed(Keyboard::Key::Up);
@@ -449,6 +483,13 @@ void Game::update()
     {
         activeWeapon()->fire(world);
         fireCooldown = RAPID_FIRE_COOLDOWN;
+    }
+    // Chicken Invaders style: with a special shot selected, holding Space keeps firing.
+    if (world.getShotMode() != 0 && weapon == &blaster &&
+        Keyboard::isKeyPressed(Keyboard::Key::Space) && fireCooldown == 0)
+    {
+        activeWeapon()->fire(world);
+        fireCooldown = SHOT_REPEAT_FRAMES;
     }
 
     if (world.getLevel() != lastLevel)
@@ -908,7 +949,9 @@ Game::HudText Game::buildHud() const
     hud.level = "Level: " + std::to_string(world.getLevel());
     hud.bombs = "Bombs: " + std::to_string(world.getBombs());
     hud.lives = "Lives: " + std::to_string(world.getLives());
-    hud.weapon = "Weapon: " + weapon->name() + "   (Esc = pause)";
+    static const char* shotNames[] = { "Standard", "Medium", "Bigger", "Advanced" };
+    std::string shot = world.getShotMode() == 0 ? "" : std::string(" / ") + shotNames[world.getShotMode()];
+    hud.weapon = "Weapon: " + weapon->name() + shot + "   (Esc = pause)";
     if (bannerFrames > 0) hud.banner = "Level " + std::to_string(world.getLevel());
     if (hintFrames > 0) hud.hint = "No bombs left!";
 

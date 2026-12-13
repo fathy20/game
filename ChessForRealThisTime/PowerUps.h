@@ -67,9 +67,9 @@ inline int powerUpUnlockLevel(PowerUpType t)
     case PowerUpType::DoubleShot:
     case PowerUpType::RapidFire:
     case PowerUpType::SlowMotion:     return 2;
+    case PowerUpType::ExtraLife:      return 1;   // hearts fall early so the player sees them
     case PowerUpType::TripleShot:
-    case PowerUpType::SpeedBoost:
-    case PowerUpType::ExtraLife:      return 3;
+    case PowerUpType::SpeedBoost:     return 3;
     case PowerUpType::Laser:          return 4;
     default:                          return 1;
     }

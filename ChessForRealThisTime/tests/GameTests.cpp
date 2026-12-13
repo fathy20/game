@@ -1544,6 +1544,54 @@ static void test_net_latency_is_measured()
     CHECK(client.link() == NetworkSession::Link::Connected);
 }
 
+// ---------------------------------------------------------------- tests: shot types (Medium, Bigger, Advanced)
+
+static void test_shot_types_change_the_bullets()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+
+    f.world.setShotMode(0, 1);                           // Medium: three bullets
+    f.world.fireBullet();
+    CHECK(WorldTestAccess::spawned(f.world).size() == 3);
+    clearWorld(f.world);
+
+    f.world.setShotMode(0, 2);                           // Bigger: larger hit radius
+    f.world.fireBullet();
+    auto& bigger = WorldTestAccess::spawned(f.world);
+    CHECK(bigger.size() == 1 && bigger[0]->R > BULLET_RADIUS);
+    clearWorld(f.world);
+
+    f.world.setShotMode(0, 3);                           // Advanced: homing bullet
+    f.world.fireBullet();
+    auto& advanced = WorldTestAccess::spawned(f.world);
+    CHECK(advanced.size() == 1 && static_cast<Bullet&>(*advanced[0]).homing);
+    clearWorld(f.world);
+
+    f.world.setShotMode(0, 0);                           // standard again
+    f.world.fireBullet();
+    auto& standard = WorldTestAccess::spawned(f.world);
+    CHECK(standard.size() == 1 && !static_cast<Bullet&>(*standard[0]).homing && standard[0]->R == BULLET_RADIUS);
+}
+
+static void test_advanced_bullet_steers_toward_asteroid()
+{
+    WorldFixture f;
+    f.world.newGame();
+    clearWorld(f.world);
+    auto shot = f.assets.factory->createBullet(f.world.getShip());
+    static_cast<Bullet&>(*shot).homing = true;
+    shot->x = 300.f; shot->y = 300.f; shot->angle = 0.f;          // flying right
+    addEntity(f.world, f.assets.factory->createBigAsteroid(300.f, 400.f));   // target below
+    addEntity(f.world, std::move(shot));
+    f.world.update();
+    float bulletAngle = 0.f;
+    for (auto& e : WorldTestAccess::entities(f.world))
+        if (e->kind == EntityKind::Bullet) bulletAngle = e->angle;
+    CHECK(bulletAngle > 0.f && bulletAngle <= 5.f);                   // turned toward the target, at most 5 degrees
+}
+
 // ---------------------------------------------------------------- runner
 
 struct TestCase
@@ -1609,6 +1657,8 @@ int main()
         { "Bomb: Space detonates and scores", test_game_bomb_key_scores_and_clears_field },
         { "Shooting: Space plays shoot sound", test_game_shooting_plays_sound },
         { "Sound: real playback starts and ends", test_sound_playback_starts_and_ends },
+        { "Shots: Medium, Bigger and Advanced change the bullets", test_shot_types_change_the_bullets },
+        { "Shots: Advanced bullet steers toward an asteroid", test_advanced_bullet_steers_toward_asteroid },
         { "HUD: score, bombs, level, weapon text", test_hud_text_values },
         { "HUD: level banner expires and returns", test_hud_banner_expires_and_returns_on_new_level },
         { "Power-up: falls and leaves the screen", test_powerup_falls_leaves_screen },

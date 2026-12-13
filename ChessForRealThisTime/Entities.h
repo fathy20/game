@@ -218,6 +218,9 @@ public:
 class Bullet : public Entity
 {
 public:
+    bool homing = false;   // Advanced shot: steers toward the nearest asteroid (set by World)
+    float scale = 1.f;     // Bigger shot is drawn larger (its hit radius is also larger)
+
     Bullet() : Entity(EntityKind::Bullet) {}
 
     void update() override
@@ -227,6 +230,12 @@ public:
         x += dx;
         y += dy;
         if (x > W || x < 0 || y > H || y < 0) life = false;
+    }
+
+    void draw(RenderWindow& app) const override
+    {
+        anim->sprite->setScale(Vector2f(scale, scale));
+        Entity::draw(app);
     }
 };
 

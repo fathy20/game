@@ -53,6 +53,8 @@ private:
     void handleEvents();
     void onMenuKey(Keyboard::Key key);
     void onPlayingKey(Keyboard::Key key);
+    void firePressed();                   // Space key or left mouse click (single-player)
+    void chooseShot(int mode);            // single-player shot type: 1 Medium, 2 Bigger, 3 Advanced
     void onPausedKey(Keyboard::Key key);
     void onGameOverKey(Keyboard::Key key);
     void onTextInput(char32_t character);
@@ -126,6 +128,8 @@ private:
     int hintFrames = 0;
     int lastLevel = 0;
     int fireCooldown = 0;   // frames until the next Rapid Fire shot (single-player)
+    bool mouseAim = false;  // true after the mouse moved; the ship then faces the pointer
+    Vector2i mouseAt{ 0, 0 };
 
     // Multiplayer state
     NetworkSession net;
