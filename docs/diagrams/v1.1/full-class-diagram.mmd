@@ -1,0 +1,283 @@
+classDiagram
+    direction TB
+
+    %% ---------- Entities (Entities.h) ----------
+    class Animation {
+        +float Frame
+        +float speed
+        +vector~IntRect~ frames
+        +update()
+    }
+    class Entity {
+        <<abstract>>
+        +float x, y, dx, dy, R, angle
+        +bool life
+        +int owner
+        +float speedScale
+        +EntityKind kind
+        +update()*
+        +draw(RenderWindow&) const
+    }
+    class Asteroid {
+        +update()
+    }
+    class GiftItem {
+        +PowerUpType type
+        +bool mystery
+        +int age
+        +update()
+        +draw(RenderWindow&) const
+    }
+    class Bullet {
+        +bool homing
+        +float scale
+        +update()
+        +draw(RenderWindow&) const
+    }
+    class Explosion {
+        +float age
+        +bool shipBlast
+        +update()
+        +draw(RenderWindow&) const
+    }
+    class Player {
+        +bool thrust
+        +bool reverse
+        +bool speedBoost
+        +int index
+        +bool active
+        +update()
+        +draw(RenderWindow&) const
+    }
+
+    %% ---------- Factory (EntityFactory.h) ----------
+    class SpriteSet {
+        <<struct>>
+        +Animation* rock
+        +Animation* ship
+        +Animation* bullet
+    }
+    class EntityFactory {
+        -SpriteSet sprites
+        +createPlayer(int) unique_ptr~Player~
+        +createBigAsteroid(x, y) unique_ptr~Entity~
+        +createSmallAsteroid(x, y) unique_ptr~Entity~
+        +createBullet(Player) unique_ptr~Entity~
+        +createExplosion(x, y, shipBlast) unique_ptr~Entity~
+        +createGift(x, y, PowerUpType) unique_ptr~Entity~
+        +createMysteryBox(x, y) unique_ptr~Entity~
+        +shipAnimation(bool) Animation*
+    }
+
+    %% ---------- World (World.h) ----------
+    class PlayerState {
+        <<struct>>
+        +int lives
+        +int bombs
+        +int score
+        +int timers[]
+        +bool spectator
+        +int shotMode
+    }
+    class World {
+        -int playerCount
+        -int level
+        -bool gameOver
+        +newGame()
+        +update()
+        +draw(RenderWindow&) const
+        +fireBullet(int)
+        +fireLaser(int)
+        +detonateBomb(int) bool
+        +holdFire(int, bool)
+        +writeSnapshot(Packet&) const
+        +readSnapshot(Packet&) bool
+    }
+
+    %% ---------- Strategy (Weapons.h) ----------
+    class WeaponStrategy {
+        <<interface>>
+        +fire(World&) const*
+        +name() const* string
+    }
+    class BlasterWeapon {
+        +fire(World&) const
+        +name() const
+    }
+    class BombWeapon {
+        +fire(World&) const
+        +name() const
+    }
+    class LaserWeapon {
+        +fire(World&) const
+        +name() const
+    }
+
+    %% ---------- Observer (Observer.h, ScoreBoard.h, SoundManager.h) ----------
+    class GameObserver {
+        <<interface>>
+        +onGameEvent(GameEvent, int)*
+    }
+    class GameSubject {
+        -vector~GameObserver*~ observers
+        +registerObserver(GameObserver*)
+        +removeObserver(GameObserver*)
+        +notifyObservers(GameEvent, int)
+    }
+    class ScoreBoard {
+        -int score
+        +onGameEvent(GameEvent, int)
+        +getScore() int
+        +reset()
+    }
+    class SoundEffectsObserver {
+        +onGameEvent(GameEvent, int)
+    }
+
+    %% ---------- Singleton (SoundManager.h) ----------
+    class SoundManager {
+        <<singleton>>
+        -map buffers
+        -vector playing
+        +instance()$ SoundManager&
+        +load(name, path) bool
+        +play(name)
+        +has(name) bool
+        +playingVoices() int
+        +enabled$ bool
+    }
+    class SoundBuffer {
+        <<SFML>>
+    }
+    class Sound {
+        <<SFML>>
+    }
+
+    %% ---------- Command (Commands.h) ----------
+    class PlayerCommand {
+        <<abstract>>
+        +kind() Kind*
+        +argument() int32*
+        +apply(World&, int)*
+        +write(Packet&) const
+        +read(Packet&)$ unique_ptr
+    }
+    class RotateCommand {
+        +apply(World&, int)
+    }
+    class ThrustCommand {
+        +apply(World&, int)
+    }
+    class ReverseCommand {
+        +apply(World&, int)
+    }
+    class FireCommand {
+        +apply(World&, int)
+    }
+    class HoldFireCommand {
+        +apply(World&, int)
+    }
+
+    %% ---------- Facade (Network.h) ----------
+    class NetworkSession {
+        +hostRoom(port) bool
+        +joinRoom(ip, port, code) bool
+        +send(Packet)
+        +poll(Packet&) bool
+        +leave()
+        +link() Link
+        +role() Role
+        +latencyMs() int
+        -workerLoop()
+    }
+    class TcpListener {
+        <<SFML>>
+    }
+    class TcpSocket {
+        <<SFML>>
+    }
+    class WorkerThread {
+        <<std::thread>>
+    }
+
+    %% ---------- Presentation (Game.h) ----------
+    class Game {
+        -RenderWindow& window
+        -EntityFactory factory
+        -GameSubject subject
+        -ScoreBoard scoreBoard
+        -SoundEffectsObserver sfx
+        -World world
+        -WeaponStrategy* weapon
+        -NetworkSession net
+        +run()
+        +autoHost(codeFile)
+        +autoJoin(ip, port, code)
+    }
+
+    %% ===================== RELATIONSHIPS =====================
+
+    %% Inheritance (is-a)
+    Entity <|-- Asteroid
+    Entity <|-- GiftItem
+    Entity <|-- Bullet
+    Entity <|-- Explosion
+    Entity <|-- Player
+    GameObserver <|-- ScoreBoard
+    GameObserver <|-- SoundEffectsObserver
+    PlayerCommand <|-- RotateCommand
+    PlayerCommand <|-- ThrustCommand
+    PlayerCommand <|-- ReverseCommand
+    PlayerCommand <|-- FireCommand
+    PlayerCommand <|-- HoldFireCommand
+
+    %% Realization (class implements interface)
+    BlasterWeapon ..|> WeaponStrategy
+    BombWeapon ..|> WeaponStrategy
+    LaserWeapon ..|> WeaponStrategy
+
+    %% Composition (owns, lifetime tied to owner)
+    Animation *-- "1" Sprite
+    EntityFactory *-- "1" SpriteSet
+    World *-- "0..*" Entity : entities
+    World *-- "1..2" Player : ships
+    World *-- "1..2" PlayerState : players
+    SoundManager *-- "0..*" SoundBuffer : buffers
+    SoundManager *-- "0..*" Sound : playing
+    NetworkSession *-- "1" TcpListener
+    NetworkSession *-- "1" TcpSocket
+    NetworkSession *-- "1" WorkerThread
+    Game *-- "1" World : world
+    Game *-- "1" EntityFactory : factory
+    Game *-- "1" GameSubject : subject
+    Game *-- "1" ScoreBoard : scoreBoard
+    Game *-- "1" SoundEffectsObserver : sfx
+    Game *-- "1" NetworkSession : net
+    Game *-- "1" BlasterWeapon : blaster
+    Game *-- "1" BombWeapon : bomb
+    Game *-- "1" LaserWeapon : laser
+
+    %% Aggregation (has, lifetime independent)
+    GameSubject o-- "0..*" GameObserver : observers
+    SpriteSet o-- "*" Animation : pointers
+
+    %% Association (uses / refers to, non-owning)
+    Entity --> "0..1" Animation : anim
+    EntityFactory --> "1" Animation : shared sprites
+    World --> "1" EntityFactory : factory
+    World --> "1" GameSubject : subject
+    Game --> "1" WeaponStrategy : weapon (selected)
+
+    %% Dependency (uses in a method, no member)
+    EntityFactory ..> Asteroid : creates
+    EntityFactory ..> Bullet : creates
+    EntityFactory ..> Explosion : creates
+    EntityFactory ..> GiftItem : creates
+    EntityFactory ..> Player : creates
+    WeaponStrategy ..> World : fire(World&)
+    PlayerCommand ..> World : apply(World&)
+    SoundEffectsObserver ..> SoundManager : instance()
+    NetworkSession ..> PlayerCommand : carries (Packet)
+    Game ..> PlayerCommand : builds
+    Game ..> NetworkSession : calls
+

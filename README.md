@@ -86,3 +86,4 @@ Results and the list of what is not tested: [docs/TestReport.md](docs/TestReport
 - The first LAN hosting asks the Windows Firewall for permission.
 - Multiplayer has no client-side prediction, so input responds after one network round trip.
 - Sound was checked for playback on the device, not for what is heard.
+
